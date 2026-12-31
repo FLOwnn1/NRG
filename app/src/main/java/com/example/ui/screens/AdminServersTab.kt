@@ -655,10 +655,10 @@ private fun AdminAppUpdateCard(
     var lastSyncedCode by remember { mutableIntStateOf(-1) }
     var codeInput by remember {
         mutableStateOf(
-            if (globalSettings.latestVersionCode > 0) globalSettings.latestVersionCode.toString() else "20"
+            if (globalSettings.latestVersionCode > 0) globalSettings.latestVersionCode.toString() else "21"
         )
     }
-    var nameInput by remember { mutableStateOf(globalSettings.latestVersionName.ifBlank { "2.0" }) }
+    var nameInput by remember { mutableStateOf(globalSettings.latestVersionName.ifBlank { "2.1" }) }
     var mobileUrlInput by remember { mutableStateOf(globalSettings.updateMobileUrl) }
     var tvUrlInput by remember { mutableStateOf(globalSettings.updateTvUrl) }
     var changelogInput by remember { mutableStateOf(globalSettings.updateChangelog) }
@@ -793,7 +793,7 @@ private fun AdminAppUpdateCard(
                     localError = null
                 },
                 label = { Text(stringResource(R.string.admin_update_mobile_url_label)) },
-                placeholder = { Text("https://.../NRG-Mobile-v2.0.apk", color = TextMuted) },
+                placeholder = { Text("https://.../NRG-Mobile-v2.1.apk", color = TextMuted) },
                 isError = !mobileValid,
                 supportingText = if (!mobileValid) {
                     { Text("Link http:// və ya https:// ilə başlamalıdır", color = LiveCrimson) }
@@ -818,7 +818,7 @@ private fun AdminAppUpdateCard(
                     localError = null
                 },
                 label = { Text(stringResource(R.string.admin_update_tv_url_label)) },
-                placeholder = { Text("https://.../NRG-TV-v2.0.apk", color = TextMuted) },
+                placeholder = { Text("https://.../NRG-TV-v2.1.apk", color = TextMuted) },
                 isError = !tvValid,
                 supportingText = if (!tvValid) {
                     { Text("Link http:// və ya https:// ilə başlamalıdır", color = LiveCrimson) }
@@ -980,7 +980,7 @@ private fun AdminAppUpdateCard(
             }
 
             Text(
-                text = "Qeyd: Bildirişin görünməsi üçün versiya kodu cihazdakı versiyadan böyük olmalıdır (hazırda v2.0 = 20, yeni üçün 21 yazın).",
+                text = "Qeyd: Bildirişin görünməsi üçün versiya kodu cihazdakı versiyadan böyük olmalıdır (hazırda v2.1 = 21, yeni üçün 22 yazın).",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextMuted,
             )

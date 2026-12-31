@@ -217,21 +217,6 @@ fun IptvHomeScreen(
         globalSettings.hasNewerUpdate(BuildConfig.VERSION_CODE, BuildConfig.IS_TV_EDITION) &&
         globalSettings.latestVersionCode > snoozedUpdateVersionCode
 
-    val accountViewModel: AccountViewModel? = currentUser?.let { user ->
-        key(user.uid) {
-            viewModel<AccountViewModel>(
-                key = user.uid,
-                factory = viewModelFactory {
-                    initializer {
-                        val app = checkNotNull(this[APPLICATION_KEY])
-                        val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                        AccountViewModel(SubscriptionRepository(db, auth), user)
-                    }
-                }
-            )
-        }
-    }
-
     val currentDeviceId = remember(context) { DeviceIdentity.getStableDeviceId(context) }
     val currentDeviceLabel = remember(context) { DeviceIdentity.getDeviceDisplayLabel(context) }
 
@@ -272,32 +257,9 @@ fun IptvHomeScreen(
         }
     }
 
-    var isAccountUnlocked by remember { mutableStateOf(false) }
-    if (accountViewModel != null) {
-        val profileState by accountViewModel.profileState.collectAsStateWithLifecycle()
-        val profile = (profileState as? CloudUiState.Success)?.data
-        val hasSub = profile?.hasActiveSubscription() == true
-        val isAuthorizedDevice = profile?.isDeviceAuthorized(currentDeviceId) == true
-
-        LaunchedEffect(currentUser?.uid, hasSub, profile?.boundDeviceIds, profile?.maxDevices, currentDeviceId) {
-            if (hasSub && profile != null && !profile.isDeviceBound(currentDeviceId) && !profile.isDeviceLimitReached(currentDeviceId)) {
-                accountViewModel.bindCurrentDevice(currentDeviceId, currentDeviceLabel)
-            }
-        }
-
-        val authorized = hasSub && isAuthorizedDevice
-        LaunchedEffect(authorized) {
-            isAccountUnlocked = authorized
-        }
-    } else {
-        LaunchedEffect(Unit) {
-            isAccountUnlocked = false
-        }
-    }
-
-    val unlockPremium = globalSettings.allChannelsFree || isAccountUnlocked
-    LaunchedEffect(unlockPremium) {
-        viewModel.setPremiumActive(unlockPremium)
+    // Subscription system removed — all channels are always free and unlocked
+    LaunchedEffect(Unit) {
+        viewModel.setPremiumActive(true)
     }
 
     LaunchedEffect(Unit) {
@@ -308,20 +270,22 @@ fun IptvHomeScreen(
 
     val backExitToastText = stringResource(R.string.press_back_again_to_exit)
     var lastBackPressMs by remember { mutableStateOf(0L) }
-    BackHandler(enabled = true) {
+    val handleExitBack: () -> Unit = {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBackPressMs < 2_000L) {
+            (context as? Activity)?.finish()
+        } else {
+            lastBackPressMs = now
+            Toast.makeText(context, backExitToastText, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    BackHandler(enabled = isTvEdition || uiState.showQuickChannelOverlay || uiState.isFullscreen) {
         when {
             uiState.showQuickChannelOverlay -> viewModel.setQuickChannelOverlay(false)
             uiState.isFullscreen -> viewModel.setFullscreen(false)
             uiState.selectedTab != AppTab.CHANNELS -> viewModel.selectTab(AppTab.CHANNELS)
-            else -> {
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastBackPressMs < 2_000L) {
-                    (context as? Activity)?.finish()
-                } else {
-                    lastBackPressMs = now
-                    Toast.makeText(context, backExitToastText, Toast.LENGTH_SHORT).show()
-                }
-            }
+            else -> handleExitBack()
         }
     }
 
@@ -400,7 +364,7 @@ fun IptvHomeScreen(
                     selectedCountry = uiState.selectedCountry,
                     activeChannelId = activeChannel.id,
                     isCustomPlaylist = uiState.isCustomPlaylist,
-                    isPremiumActive = uiState.isPremiumActive,
+                    isPremiumActive = true,
                     onSelectCountry = viewModel::selectCountry,
                     onSelectChannel = { channel ->
                         viewModel.playChannel(channel, openFullscreenOnTv = false)
@@ -432,16 +396,14 @@ fun IptvHomeScreen(
             return@Box
         }
 
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val isWideScreen = maxWidth >= 720.dp
-
-            Scaffold(
-                containerColor = colors.background,
-                contentWindowInsets = WindowInsets.safeDrawing,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                topBar = {
-                    if (isTvEdition) {
-                        // Ultra-fast flat Televizo-style top bar for Android TV boxes
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (isTvEdition) {
+                Scaffold(
+                    containerColor = colors.background,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    topBar = {
+                        // Ultra-fast flat Televizo-style top bar for Android TV boxes (no Playlists tab)
                         TvTelevizoTopBar(
                             selectedTab = uiState.selectedTab,
                             viewLayout = uiState.viewLayout,
@@ -449,139 +411,28 @@ fun IptvHomeScreen(
                             onSelectTab = viewModel::selectTab,
                             onToggleLayout = viewModel::toggleViewLayout,
                         )
-                    } else if (!isWideScreen) {
-                        TopAppBar(
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = colors.surfaceContainerLow,
-                                titleContentColor = colors.onBackground,
-                            ),
-                            title = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_nrg_logo),
-                                        contentDescription = stringResource(R.string.app_name),
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(8.dp)),
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.app_name),
-                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    )
-                                    LiveBadge(compact = true)
-                                }
-                            },
-                            actions = {
-                                if (uiState.selectedTab == AppTab.CHANNELS || uiState.selectedTab == AppTab.FAVORITES) {
-                                    IconButton(
-                                        onClick = viewModel::toggleViewLayout,
-                                        modifier = Modifier.testTag("toggle_layout_button"),
-                                    ) {
-                                        Icon(
-                                            imageVector = if (uiState.viewLayout == ChannelViewLayout.GRID) {
-                                                Icons.AutoMirrored.Filled.ViewList
-                                            } else {
-                                                Icons.Filled.GridView
-                                            },
-                                            contentDescription = stringResource(
-                                                if (uiState.viewLayout == ChannelViewLayout.GRID) {
-                                                    R.string.action_list_view
-                                                } else {
-                                                    R.string.action_grid_view
-                                                }
-                                            ),
-                                            tint = colors.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            },
-                        )
-                    }
-                },
-                bottomBar = {
-                    if (!isWideScreen && !isTvEdition) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            colors.background.copy(alpha = 0.72f),
-                                            colors.background.copy(alpha = 0.94f),
-                                        ),
-                                    ),
-                                )
-                                .windowInsetsPadding(WindowInsets.navigationBars)
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (uiState.selectedTab != AppTab.CHANNELS &&
-                                uiState.selectedTab != AppTab.ACCOUNT &&
-                                activeChannel != null
-                            ) {
-                                MiniNowPlayingBar(
-                                    channel = activeChannel,
-                                    isPlaying = playerState.isPlaying,
-                                    onExpand = { viewModel.selectTab(AppTab.CHANNELS) },
-                                    onTogglePlayPause = viewModel::togglePlayPause,
-                                    onClose = viewModel::closePlayer,
-                                )
-                            }
-
-                            LiquidGlassBottomNavBar(
-                                tabs = AppTab.entries,
-                                selectedTab = uiState.selectedTab,
-                                onSelectTab = viewModel::selectTab,
-                                iconContent = { tab, selected, tint ->
-                                    TabIcon(
-                                        tab = tab,
-                                        selected = selected,
-                                        isTv = false,
-                                        tint = tint,
-                                    )
-                                },
+                    },
+                ) { innerPadding ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                    ) {
+                        if (uiState.isImporting || uiState.isLoadingPlaylist) {
+                            LinearProgressIndicator(
+                                color = colors.primary,
+                                trackColor = colors.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                    }
-                },
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    if (uiState.isImporting || uiState.isLoadingPlaylist) {
-                        LinearProgressIndicator(
-                            color = colors.primary,
-                            trackColor = colors.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
 
-                    if (isTvEdition) {
-                        // TV Cinema Full-Width Layout (no vertical left rail stealing space!)
                         when (uiState.selectedTab) {
-                            AppTab.PLAYLIST -> {
-                                PlaylistScreen(
-                                    uiState = uiState,
-                                    onSelectCountry = viewModel::openCountryInChannels,
-                                    onToggleLowPowerMode = viewModel::setLowPowerMode,
-                                    onSelectQualityPreset = viewModel::selectQualityPreset,
-                                    onRefreshServers = viewModel::refreshServersNow,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-
                             AppTab.ACCOUNT -> {
                                 AccountTabScreen(
                                     currentUser = currentUser,
-                                    accountViewModel = accountViewModel,
+                                    accountViewModel = null,
                                     deviceId = currentDeviceId,
-                                    allChannelsFree = globalSettings.allChannelsFree,
+                                    allChannelsFree = true,
                                     onAuthSuccess = {
                                         scope.launch {
                                             snackbarHostState.showSnackbar("Xoş gəldiniz!")
@@ -610,166 +461,53 @@ fun IptvHomeScreen(
                                 )
                             }
                         }
-                    } else if (isWideScreen) {
-                        // Tablet / foldable Mobile Edition layout (classic Emerald rail + split view)
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            NavigationRail(
-                                containerColor = colors.surfaceContainerLow,
-                                header = {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_nrg_logo),
-                                        contentDescription = stringResource(R.string.app_name),
-                                        modifier = Modifier
-                                            .padding(top = 8.dp)
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp)),
-                                    )
-                                },
-                            ) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                AppTab.entries.forEach { tab ->
-                                    val selected = uiState.selectedTab == tab
-                                    NavigationRailItem(
-                                        selected = selected,
-                                        onClick = { viewModel.selectTab(tab) },
-                                        icon = { TabIcon(tab = tab, selected = selected, isTv = false) },
-                                        label = { Text(stringResource(tab.labelRes)) },
-                                        colors = NavigationRailItemDefaults.colors(
-                                            selectedIconColor = colors.primary,
-                                            selectedTextColor = colors.primary,
-                                            indicatorColor = colors.primaryContainer.copy(alpha = 0.24f),
-                                            unselectedIconColor = colors.onSurfaceVariant,
-                                            unselectedTextColor = colors.onSurfaceVariant,
-                                        ),
-                                    )
-                                }
-                            }
-
-                            when (uiState.selectedTab) {
-                                AppTab.PLAYLIST -> {
-                                    PlaylistScreen(
-                                        uiState = uiState,
-                                        onSelectCountry = viewModel::openCountryInChannels,
-                                        onToggleLowPowerMode = viewModel::setLowPowerMode,
-                                        onSelectQualityPreset = viewModel::selectQualityPreset,
-                                        onRefreshServers = viewModel::refreshServersNow,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-
-                                AppTab.ACCOUNT -> {
-                                    AccountTabScreen(
-                                        currentUser = currentUser,
-                                        accountViewModel = accountViewModel,
-                                        deviceId = currentDeviceId,
-                                        allChannelsFree = globalSettings.allChannelsFree,
-                                        onAuthSuccess = {
-                                            scope.launch { snackbarHostState.showSnackbar("Xoş gəldiniz!") }
-                                        },
-                                        onShowMessage = { msg ->
-                                            scope.launch { snackbarHostState.showSnackbar(msg) }
-                                        },
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-
-                                else -> {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(0.56f)
-                                                .fillMaxHeight(),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            PlayerStageCard(
-                                                uiState = uiState,
-                                                viewModel = viewModel,
-                                                onRequestPip = onRequestPip,
-                                            )
-                                            if (activeChannel != null) {
-                                                QuickScreenControlBar(
-                                                    resizeMode = uiState.resizeMode,
-                                                    isLandscapeForced = uiState.isLandscapeForced,
-                                                    onFullscreen = viewModel::toggleFullscreen,
-                                                    onRotate = viewModel::toggleLandscapeRotation,
-                                                    onPip = onRequestPip,
-                                                    onCycleResize = viewModel::cycleResizeMode,
-                                                )
-                                            }
-                                        }
-
-                                        ChannelBrowserContent(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            includePlayerHeader = false,
-                                            isTvLayout = false,
-                                            onRequestPip = onRequestPip,
-                                            modifier = Modifier
-                                                .weight(0.44f)
-                                                .fillMaxHeight(),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        // Standard phone portrait Mobile Edition
-                        when (uiState.selectedTab) {
-                            AppTab.CHANNELS -> {
-                                ChannelBrowserContent(
-                                    uiState = uiState,
-                                    viewModel = viewModel,
-                                    includePlayerHeader = true,
-                                    isTvLayout = false,
-                                    onRequestPip = onRequestPip,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-
-                            AppTab.FAVORITES -> {
-                                ChannelBrowserContent(
-                                    uiState = uiState,
-                                    viewModel = viewModel,
-                                    includePlayerHeader = false,
-                                    isTvLayout = false,
-                                    onRequestPip = onRequestPip,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-
-                            AppTab.PLAYLIST -> {
-                                PlaylistScreen(
-                                    uiState = uiState,
-                                    onSelectCountry = viewModel::openCountryInChannels,
-                                    onToggleLowPowerMode = viewModel::setLowPowerMode,
-                                    onSelectQualityPreset = viewModel::selectQualityPreset,
-                                    onRefreshServers = viewModel::refreshServersNow,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-
-                            AppTab.ACCOUNT -> {
-                                AccountTabScreen(
-                                    currentUser = currentUser,
-                                    accountViewModel = accountViewModel,
-                                    deviceId = currentDeviceId,
-                                    allChannelsFree = globalSettings.allChannelsFree,
-                                    onAuthSuccess = {
-                                        scope.launch { snackbarHostState.showSnackbar("Xoş gəldiniz!") }
-                                    },
-                                    onShowMessage = { msg ->
-                                        scope.launch { snackbarHostState.showSnackbar(msg) }
-                                    },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
                     }
+                }
+            } else {
+                // Authentic flat Televizo-style Mobile/Tablet UI in Deep Black & Purple (v2.1)
+                // No "Çalma listeleri", no subscription/premium UI; keeps Google Sign-In in Settings -> Hesab.
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (uiState.isImporting || uiState.isLoadingPlaylist) {
+                            LinearProgressIndicator(
+                                color = colors.primary,
+                                trackColor = colors.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        TelevizoMobileScaffold(
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            isPlaying = playerState.isPlaying,
+                            currentUser = currentUser,
+                            deviceId = currentDeviceId,
+                            onRequestPip = onRequestPip,
+                            onAuthSuccess = {
+                                scope.launch { snackbarHostState.showSnackbar("Xoş gəldiniz!") }
+                            },
+                            onShowMessage = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
+                            onExitRequest = handleExitBack,
+                            playerStageContent = {
+                                PlayerStageCard(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    onRequestPip = onRequestPip,
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+                    }
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(bottom = if (activeChannel != null) 62.dp else 10.dp),
+                    )
                 }
             }
 
@@ -781,7 +519,7 @@ fun IptvHomeScreen(
                 selectedCountry = uiState.selectedCountry,
                 activeChannelId = uiState.activeChannel?.id,
                 isCustomPlaylist = uiState.isCustomPlaylist,
-                isPremiumActive = uiState.isPremiumActive,
+                isPremiumActive = true,
                 onSelectCountry = viewModel::selectCountry,
                 onSelectChannel = { channel ->
                     viewModel.playChannel(channel, openFullscreenOnTv = false)
@@ -929,7 +667,7 @@ private fun PlayerStageCard(
                         } else {
                             Modifier.background(
                                 Brush.linearGradient(
-                                    colors = listOf(Color(0xFF0A1811), Color(0xFF122B1E), Color(0xFF0C120E))
+                                    colors = listOf(Color(0xFF0A0810), Color(0xFF1E1338), Color(0xFF0D0916))
                                 )
                             )
                         }
@@ -1354,8 +1092,7 @@ private fun ChannelBrowserContent(
                     .weight(1f),
             ) {
                 items(channels, key = { it.id }, contentType = { "channel_card" }) { channel ->
-                    val locked = !uiState.isCustomPlaylist && !uiState.isPremiumActive &&
-                        channel.number > SubscriptionConstants.FREE_CHANNEL_LIMIT
+                    val locked = false
                     ChannelGridCard(
                         channel = channel,
                         isActive = activeChannel?.id == channel.id,
@@ -1376,8 +1113,7 @@ private fun ChannelBrowserContent(
                     .weight(1f),
             ) {
                 items(channels, key = { it.id }, contentType = { "channel_row" }) { channel ->
-                    val locked = !uiState.isCustomPlaylist && !uiState.isPremiumActive &&
-                        channel.number > SubscriptionConstants.FREE_CHANNEL_LIMIT
+                    val locked = false
                     ChannelListRow(
                         channel = channel,
                         isActive = activeChannel?.id == channel.id,

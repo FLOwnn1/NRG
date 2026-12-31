@@ -135,7 +135,7 @@ fun TvTelevizoTopBar(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppTab.entries.forEach { tab ->
+                AppTab.entries.filter { it != AppTab.PLAYLIST }.forEach { tab ->
                     val selected = selectedTab == tab
                     var focused by remember { mutableStateOf(false) }
                     val bg = when {
@@ -282,7 +282,7 @@ fun TvTelevizoWorkspace(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val showGroupSidebar = maxWidth >= 780.dp && uiState.selectedTab == AppTab.CHANNELS
+        val showGroupSidebar = maxWidth >= 780.dp && (uiState.selectedTab == AppTab.CHANNELS || uiState.selectedTab == AppTab.FAVORITES)
 
         Row(modifier = Modifier.fillMaxSize()) {
             // Column 1: Televizo-style flat vertical Groups & Categories sidebar
@@ -292,7 +292,18 @@ fun TvTelevizoWorkspace(
                     categories = uiState.categories,
                     selectedCountry = uiState.selectedCountry,
                     selectedCategory = uiState.selectedCategory,
+                    showRecentOnly = uiState.showRecentOnly,
+                    isFavoritesSelected = uiState.selectedTab == AppTab.FAVORITES,
+                    onSelectRecent = {
+                        viewModel.setShowRecentOnly(true)
+                        scope.launch { listState.scrollToItem(0) }
+                    },
+                    onSelectFavorites = {
+                        viewModel.selectTab(AppTab.FAVORITES)
+                        scope.launch { listState.scrollToItem(0) }
+                    },
                     onSelectCountry = { country ->
+                        viewModel.selectTab(AppTab.CHANNELS)
                         viewModel.selectCountry(country)
                         scope.launch {
                             if (uiState.viewLayout == ChannelViewLayout.GRID) {
@@ -303,6 +314,7 @@ fun TvTelevizoWorkspace(
                         }
                     },
                     onSelectCategory = { category ->
+                        viewModel.selectTab(AppTab.CHANNELS)
                         viewModel.selectCategory(category)
                         scope.launch {
                             if (uiState.viewLayout == ChannelViewLayout.GRID) {
@@ -497,13 +509,11 @@ fun TvTelevizoWorkspace(
                             .weight(1f),
                     ) {
                         items(channels, key = { it.id }, contentType = { "tv_grid_card" }) { channel ->
-                            val locked = !uiState.isCustomPlaylist && !uiState.isPremiumActive &&
-                                channel.number > SubscriptionConstants.FREE_CHANNEL_LIMIT
                             ChannelGridCard(
                                 channel = channel,
                                 isActive = activeChannel?.id == channel.id,
                                 isFavorite = channel.id in uiState.favoriteIds,
-                                isLocked = locked,
+                                isLocked = false,
                                 onClick = { viewModel.playChannel(channel) },
                                 onToggleFavorite = { viewModel.toggleFavorite(channel.id) },
                             )
@@ -518,13 +528,11 @@ fun TvTelevizoWorkspace(
                             .weight(1f),
                     ) {
                         items(channels, key = { it.id }, contentType = { "tv_ch_row" }) { channel ->
-                            val locked = !uiState.isCustomPlaylist && !uiState.isPremiumActive &&
-                                channel.number > SubscriptionConstants.FREE_CHANNEL_LIMIT
                             TvTelevizoChannelRow(
                                 channel = channel,
                                 isActive = activeChannel?.id == channel.id,
                                 isFavorite = channel.id in uiState.favoriteIds,
-                                isLocked = locked,
+                                isLocked = false,
                                 onClick = { viewModel.playChannel(channel) },
                                 onToggleFavorite = { viewModel.toggleFavorite(channel.id) },
                             )
@@ -607,6 +615,10 @@ private fun TvGroupsSidebar(
     categories: List<String>,
     selectedCountry: String,
     selectedCategory: String,
+    showRecentOnly: Boolean,
+    isFavoritesSelected: Boolean,
+    onSelectRecent: () -> Unit,
+    onSelectFavorites: () -> Unit,
     onSelectCountry: (String) -> Unit,
     onSelectCategory: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -616,16 +628,34 @@ private fun TvGroupsSidebar(
         contentPadding = PaddingValues(vertical = 4.dp),
         modifier = modifier.background(colors.surfaceContainerLow),
     ) {
+        item(key = "side_recent", contentType = { "side_recent" }) {
+            TvSidebarItem(
+                label = "Son izlənilən",
+                selected = showRecentOnly,
+                accentColor = colors.primary,
+                onClick = onSelectRecent,
+                tag = "side_recent_item",
+            )
+        }
+        item(key = "side_fav", contentType = { "side_fav" }) {
+            TvSidebarItem(
+                label = "Seçilmişlər",
+                selected = isFavoritesSelected,
+                accentColor = colors.secondary,
+                onClick = onSelectFavorites,
+                tag = "side_fav_item",
+            )
+        }
         items(countries, key = { "side_ctry_$it" }, contentType = { "side_country" }) { country ->
             val label = if (country == IptvUiState.ALL_COUNTRIES) {
-                stringResource(R.string.country_all)
+                "Bütün kanallar"
             } else {
                 "${countryToFlag(country)} $country"
             }
             TvSidebarItem(
                 label = label,
-                selected = selectedCountry == country,
-                accentColor = colors.secondary,
+                selected = !showRecentOnly && !isFavoritesSelected && selectedCountry == country,
+                accentColor = colors.primary,
                 onClick = { onSelectCountry(country) },
                 tag = "country_chip_$country",
             )

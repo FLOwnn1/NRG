@@ -2,42 +2,42 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Mobile Edition: NRG Cyberpunk Void-Black, Electric Cyan & Neon Magenta Palette
-val ObsidianBg = Color(0xFF04060D)
-val NightNavyBg = Color(0xFF080C18)
-val SlateSurface = Color(0xFF0D1426)
-val ElevatedSurface = Color(0xFF141E36)
-val HighSurface = Color(0xFF1C2A4A)
-val HairlineBorder = Color(0xFF1F3860)
+// NRG v2.1: Televizo-inspired Deep Black & Purple Palette (Mobile & TV Box)
+val ObsidianBg = Color(0xFF0A0810)
+val NightNavyBg = Color(0xFF120E1C)
+val SlateSurface = Color(0xFF181326)
+val ElevatedSurface = Color(0xFF221A36)
+val HighSurface = Color(0xFF2C2245)
+val HairlineBorder = Color(0xFF2E2347)
 
-// Mobile Brand & Neon Accents
-val BroadcastSky = Color(0xFF00E5FF)
-val BroadcastBlue = Color(0xFF0066CC)
-val LiveCrimson = Color(0xFFFF2A6D)
+// Brand & Purple Accents
+val BroadcastSky = Color(0xFFB388FF)
+val BroadcastBlue = Color(0xFF7C3AED)
+val LiveCrimson = Color(0xFFFF3B6B)
 val LiveCrimsonDark = Color(0xFF5A0A26)
-val FlameAmber = Color(0xFFFF2A85)
-val SignalEmerald = Color(0xFF00F5D4)
+val FlameAmber = Color(0xFFE040FB)
+val SignalEmerald = Color(0xFF22C55E)
 
-// Mobile Content / Text Colors
-val TextPrimary = Color(0xFFEAF7FF)
-val TextSecondary = Color(0xFF8FB3D9)
-val TextMuted = Color(0xFF527196)
-val OnPrimaryDark = Color(0xFF001421)
+// Content / Text Colors
+val TextPrimary = Color(0xFFF5F3FF)
+val TextSecondary = Color(0xFFAAA0C4)
+val TextMuted = Color(0xFF6F6489)
+val OnPrimaryDark = Color(0xFF120624)
 
-// TV Box Edition: NRG TV Pure-Black Cyberpunk, High-Contrast Cyan & Electric Gold/Magenta
-val TvMidnightBg = Color(0xFF020409)
-val TvDockBg = Color(0xFF060A14)
-val TvCardSurface = Color(0xFF0B1222)
-val TvElevatedSurface = Color(0xFF121E38)
-val TvHighSurface = Color(0xFF192B50)
-val TvBorder = Color(0xFF1D3A6A)
-val TvSubtleDivider = Color(0xFF12213D)
+// TV Box Edition: Pure Black & High-Contrast Purple Palette
+val TvMidnightBg = Color(0xFF07050C)
+val TvDockBg = Color(0xFF100C1A)
+val TvCardSurface = Color(0xFF161124)
+val TvElevatedSurface = Color(0xFF211936)
+val TvHighSurface = Color(0xFF2D2248)
+val TvBorder = Color(0xFF33264F)
+val TvSubtleDivider = Color(0xFF211933)
 
-val TvElectricCyan = Color(0xFF00D4FF)
-val TvSapphire = Color(0xFF005EB8)
-val TvGoldAccent = Color(0xFFFF2E93)
-val TvFocusRing = Color(0xFF00F0FF)
-val TvTextPrimary = Color(0xFFF0F9FF)
-val TvTextSecondary = Color(0xFF8DB4DE)
-val TvTextMuted = Color(0xFF4F6F94)
-val TvOnPrimaryDark = Color(0xFF00111F)
+val TvElectricCyan = Color(0xFFB388FF)
+val TvSapphire = Color(0xFF7C3AED)
+val TvGoldAccent = Color(0xFFE040FB)
+val TvFocusRing = Color(0xFFC084FC)
+val TvTextPrimary = Color(0xFFF5F3FF)
+val TvTextSecondary = Color(0xFFAFA4C9)
+val TvTextMuted = Color(0xFF6E6287)
+val TvOnPrimaryDark = Color(0xFF120624)

@@ -386,8 +386,7 @@ fun QuickChannelOverlay(
                             ) { channel ->
                                 val isActive = channel.id == activeChannelId
                                 val isTargetFocus = channel.id == displayedChannels.getOrNull(activeIndex)?.id
-                                val locked = !isCustomPlaylist && !isPremiumActive &&
-                                    channel.number > SubscriptionConstants.FREE_CHANNEL_LIMIT
+                                val locked = false
                                 QuickChannelRow(
                                     channel = channel,
                                     isActive = isActive,

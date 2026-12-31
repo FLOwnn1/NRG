@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.data.model.AppTab
 import com.example.data.model.ChannelOverride
+import com.example.data.model.ChannelSortMode
 import com.example.data.model.ChannelViewLayout
 import com.example.data.model.IptvChannel
 import com.example.data.model.PlayerResizeMode
@@ -54,11 +55,14 @@ data class IptvUiState(
     val favoriteCount: Int = 0,
     val categoryCount: Int = 0,
     val favoriteIds: Set<String> = emptySet(),
+    val recentChannelIds: List<String> = emptyList(),
+    val showRecentOnly: Boolean = false,
+    val sortMode: ChannelSortMode = ChannelSortMode.NUMBER,
     val selectedTab: AppTab = AppTab.CHANNELS,
     val searchQuery: String = "",
     val selectedCountry: String = ALL_COUNTRIES,
     val selectedCategory: String = ALL_CATEGORIES,
-    val viewLayout: ChannelViewLayout = ChannelViewLayout.GRID,
+    val viewLayout: ChannelViewLayout = ChannelViewLayout.LIST,
     val activeChannel: IptvChannel? = null,
     val playlistKey: String = "",
     val sourceLabel: String = "",
@@ -75,7 +79,7 @@ data class IptvUiState(
     val isRemoteSynced: Boolean = false,
     val remoteVersion: Long = 0L,
     val activeOverridesCount: Int = 0,
-    val isPremiumActive: Boolean = false,
+    val isPremiumActive: Boolean = true,
     val showImportSheet: Boolean = false,
     val showUrlDialog: Boolean = false,
     val showPasteDialog: Boolean = false,
@@ -101,8 +105,9 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
             isTvDevice = perf.isTvMode,
             isTvEdition = DevicePerformance.isTvEdition,
             isUltraLowRam = perf.isUltraLowRam,
-            viewLayout = if (perf.isTvMode) ChannelViewLayout.LIST else ChannelViewLayout.GRID,
+            viewLayout = ChannelViewLayout.LIST,
             lowPowerMode = perf.isLowEndDevice || perf.isTvMode,
+            isPremiumActive = true,
         )
     )
     val uiState: StateFlow<IptvUiState> = _uiState.asStateFlow()
@@ -173,23 +178,37 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
         selectedCategory: String,
         searchQuery: String,
         favoriteIds: Set<String>,
+        recentChannelIds: List<String> = _uiState.value.recentChannelIds,
+        showRecentOnly: Boolean = _uiState.value.showRecentOnly,
+        sortMode: ChannelSortMode = _uiState.value.sortMode,
     ): List<IptvChannel> {
         if (channels.isEmpty()) return emptyList()
         val query = searchQuery.trim().lowercase()
         val isFavTab = selectedTab == AppTab.FAVORITES
-        val matchAllCountries = isFavTab || selectedCountry == IptvUiState.ALL_COUNTRIES
-        val matchAllCategories = isFavTab || selectedCategory == IptvUiState.ALL_CATEGORIES
-        if (!isFavTab && matchAllCountries && matchAllCategories && query.isEmpty()) {
-            return channels
-        }
-        return channels.filter { ch ->
-            if (isFavTab && ch.id !in favoriteIds) return@filter false
-            if (!matchAllCountries && ch.country != selectedCountry) return@filter false
-            if (!matchAllCategories && ch.category != selectedCategory) return@filter false
-            if (query.isNotEmpty() && !ch.searchIndex.contains(query) && ch.number.toString() != query) {
-                return@filter false
+        val matchAllCountries = isFavTab || showRecentOnly || selectedCountry == IptvUiState.ALL_COUNTRIES
+        val matchAllCategories = isFavTab || showRecentOnly || selectedCategory == IptvUiState.ALL_CATEGORIES
+        val base = if (showRecentOnly && query.isEmpty()) {
+            val byId = channels.associateBy { it.id }
+            recentChannelIds.mapNotNull { byId[it] }
+        } else if (!isFavTab && !showRecentOnly && matchAllCountries && matchAllCategories && query.isEmpty()) {
+            channels
+        } else {
+            val recentSet = if (showRecentOnly) recentChannelIds.toSet() else emptySet()
+            channels.filter { ch ->
+                if (isFavTab && ch.id !in favoriteIds) return@filter false
+                if (showRecentOnly && ch.id !in recentSet) return@filter false
+                if (!matchAllCountries && ch.country != selectedCountry) return@filter false
+                if (!matchAllCategories && ch.category != selectedCategory) return@filter false
+                if (query.isNotEmpty() && !ch.searchIndex.contains(query) && ch.number.toString() != query) {
+                    return@filter false
+                }
+                true
             }
-            true
+        }
+        return when {
+            showRecentOnly && query.isEmpty() -> base
+            sortMode == ChannelSortMode.NAME -> base.sortedBy { it.name.lowercase() }
+            else -> base
         }
     }
 
@@ -476,6 +495,7 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
             if (current.selectedTab == tab) return@update current
             current.copy(
                 selectedTab = tab,
+                showRecentOnly = false,
                 filteredChannels = computeFiltered(
                     channels = current.channels,
                     selectedTab = tab,
@@ -483,6 +503,7 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
                     selectedCategory = current.selectedCategory,
                     searchQuery = current.searchQuery,
                     favoriteIds = current.favoriteIds,
+                    showRecentOnly = false,
                 ),
             )
         }
@@ -510,6 +531,7 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
             if (current.selectedCategory == category) return@update current
             current.copy(
                 selectedCategory = category,
+                showRecentOnly = false,
                 filteredChannels = computeFiltered(
                     channels = current.channels,
                     selectedTab = current.selectedTab,
@@ -517,6 +539,7 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
                     selectedCategory = category,
                     searchQuery = current.searchQuery,
                     favoriteIds = current.favoriteIds,
+                    showRecentOnly = false,
                 ),
             )
         }
@@ -530,6 +553,7 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
             current.copy(
                 selectedCountry = country,
                 selectedCategory = IptvUiState.ALL_CATEGORIES,
+                showRecentOnly = false,
                 categories = computeCategories(current.channels, country),
                 quickOverlayChannels = computeQuickOverlay(current.channels, country),
                 filteredChannels = computeFiltered(
@@ -539,6 +563,7 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
                     selectedCategory = IptvUiState.ALL_CATEGORIES,
                     searchQuery = current.searchQuery,
                     favoriteIds = current.favoriteIds,
+                    showRecentOnly = false,
                 ),
             )
         }
@@ -550,6 +575,7 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
                 selectedTab = AppTab.CHANNELS,
                 selectedCountry = country,
                 selectedCategory = IptvUiState.ALL_CATEGORIES,
+                showRecentOnly = false,
                 categories = computeCategories(current.channels, country),
                 quickOverlayChannels = computeQuickOverlay(current.channels, country),
                 filteredChannels = computeFiltered(
@@ -559,6 +585,7 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
                     selectedCategory = IptvUiState.ALL_CATEGORIES,
                     searchQuery = current.searchQuery,
                     favoriteIds = current.favoriteIds,
+                    showRecentOnly = false,
                 ),
             )
         }
@@ -576,37 +603,68 @@ class IptvViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectSortMode(mode: ChannelSortMode) {
+        _uiState.update { current ->
+            if (current.sortMode == mode) return@update current
+            current.copy(
+                sortMode = mode,
+                filteredChannels = computeFiltered(
+                    channels = current.channels,
+                    selectedTab = current.selectedTab,
+                    selectedCountry = current.selectedCountry,
+                    selectedCategory = current.selectedCategory,
+                    searchQuery = current.searchQuery,
+                    favoriteIds = current.favoriteIds,
+                    recentChannelIds = current.recentChannelIds,
+                    showRecentOnly = current.showRecentOnly,
+                    sortMode = mode,
+                ),
+            )
+        }
+    }
+
+    fun setShowRecentOnly(enabled: Boolean) {
+        _uiState.update { current ->
+            current.copy(
+                selectedTab = AppTab.CHANNELS,
+                showRecentOnly = enabled,
+                filteredChannels = computeFiltered(
+                    channels = current.channels,
+                    selectedTab = AppTab.CHANNELS,
+                    selectedCountry = if (enabled) IptvUiState.ALL_COUNTRIES else current.selectedCountry,
+                    selectedCategory = if (enabled) IptvUiState.ALL_CATEGORIES else current.selectedCategory,
+                    searchQuery = current.searchQuery,
+                    favoriteIds = current.favoriteIds,
+                    recentChannelIds = current.recentChannelIds,
+                    showRecentOnly = enabled,
+                    sortMode = current.sortMode,
+                ),
+            )
+        }
+    }
+
     fun setPremiumActive(active: Boolean) {
         _uiState.update { current ->
-            if (current.isPremiumActive == active) current else current.copy(isPremiumActive = active)
+            if (current.isPremiumActive) current else current.copy(isPremiumActive = true)
         }
     }
 
-    fun isChannelLocked(channel: IptvChannel): Boolean {
-        val state = _uiState.value
-        if (state.isCustomPlaylist || state.isPremiumActive) return false
-        return channel.number > SubscriptionConstants.FREE_CHANNEL_LIMIT
-    }
+    fun isChannelLocked(channel: IptvChannel): Boolean = false
 
     fun playChannel(channel: IptvChannel, openFullscreenOnTv: Boolean = true) {
-        if (isChannelLocked(channel)) {
-            _uiState.update {
-                it.copy(
-                    selectedTab = AppTab.ACCOUNT,
-                    isFullscreen = false,
-                )
-            }
-            _messages.tryEmit(getString(R.string.msg_channel_locked))
-            return
-        }
         val shouldOpenFullscreen = openFullscreenOnTv && (_uiState.value.isTvDevice || _uiState.value.isTvEdition)
         if (shouldOpenFullscreen) {
             isSearchInputFocused = false
         }
         hasInitializedLastChannel = true
         _uiState.update { state ->
+            val updatedRecent = buildList {
+                add(channel.id)
+                state.recentChannelIds.forEach { if (it != channel.id && size < 20) add(it) }
+            }
             state.copy(
                 activeChannel = channel,
+                recentChannelIds = updatedRecent,
                 // On TV, automatically switch to fullscreen with controls hidden so ←→ volume & ↑↓ zap work immediately
                 isFullscreen = if (shouldOpenFullscreen) true else state.isFullscreen,
                 fullscreenControlsVisible = if (shouldOpenFullscreen) false else state.fullscreenControlsVisible,

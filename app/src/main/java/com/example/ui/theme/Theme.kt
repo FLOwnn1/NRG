@@ -72,7 +72,7 @@ private val TvCinemaColorScheme = darkColorScheme(
 )
 
 private object ColorTokens {
-    val MobileSubtleDivider = androidx.compose.ui.graphics.Color(0xFF152542)
+    val MobileSubtleDivider = androidx.compose.ui.graphics.Color(0xFF221A36)
 }
 
 // Sharper geometric Cyberpunk silhouette

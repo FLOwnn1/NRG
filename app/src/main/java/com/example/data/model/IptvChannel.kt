@@ -58,6 +58,11 @@ enum class ChannelViewLayout {
     LIST,
 }
 
+enum class ChannelSortMode {
+    NUMBER,
+    NAME,
+}
+
 enum class PlaylistImportMode {
     REPLACE,
     APPEND,
