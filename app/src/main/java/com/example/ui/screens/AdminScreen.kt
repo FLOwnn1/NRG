@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,7 +74,9 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.AdminViewModel
 import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
@@ -319,7 +322,6 @@ private fun AdminDashboardView(
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val usersState by viewModel.usersState.collectAsStateWithLifecycle()
     val globalSettings by viewModel.globalSettingsState.collectAsStateWithLifecycle()
     val channelOverrides by viewModel.channelOverridesState.collectAsStateWithLifecycle()
     val tvDisplayConfigs by viewModel.tvDisplayConfigsState.collectAsStateWithLifecycle()
@@ -328,25 +330,30 @@ private fun AdminDashboardView(
     val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
     val busyIds by viewModel.busyIds.collectAsStateWithLifecycle()
 
+    var selectedSection by remember { mutableStateOf(AdminServerSection.UPDATE) }
     val context = LocalContext.current
-    val builtInChannelNames = remember(context) {
-        runCatching {
-            context.resources.openRawResource(R.raw.default_playlist)
-                .bufferedReader(Charsets.UTF_8)
-                .useLines { lines ->
-                    lines.filter { it.startsWith("#EXTINF") }
-                        .mapNotNull { line ->
-                            line.substringAfterLast(',', "").trim().takeIf { it.isNotEmpty() }
-                        }
-                        .distinct()
-                        .toList()
-                }
-        }.getOrDefault(emptyList())
+    var builtInChannelNames by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    // Load channel names off the UI thread so Admin Panel opens instantaneously
+    LaunchedEffect(context) {
+        builtInChannelNames = withContext(Dispatchers.IO) {
+            runCatching {
+                context.resources.openRawResource(R.raw.default_playlist)
+                    .bufferedReader(Charsets.UTF_8)
+                    .useLines { lines ->
+                        lines.filter { it.startsWith("#EXTINF") }
+                            .mapNotNull { line ->
+                                line.substringAfterLast(',', "").trim().takeIf { it.isNotEmpty() }
+                            }
+                            .distinct()
+                            .toList()
+                    }
+            }.getOrDefault(emptyList())
+        }
     }
 
-    val allUsers = (usersState as? CloudUiState.Success)?.data.orEmpty()
-
-    val knownTvDevices = remember(allUsers, tvDisplayConfigs) {
+    // Read TV devices directly from tvDisplayConfigs (no heavy users collection listener!)
+    val knownTvDevices = remember(tvDisplayConfigs) {
         val byId = LinkedHashMap<String, TvDevicePickerEntry>()
         for (cfg in tvDisplayConfigs) {
             val id = cfg.deviceId.ifBlank { cfg.id }.trim()
@@ -360,27 +367,6 @@ private fun AdminDashboardView(
                 topPercent = cfg.effectiveTopPercent(),
                 bottomPercent = cfg.effectiveBottomPercent(),
             )
-        }
-        for (user in allUsers) {
-            user.boundDeviceIds.forEachIndexed { idx, rawId ->
-                val id = rawId.trim()
-                if (id.length < 8) return@forEachIndexed
-                val label = user.boundDeviceLabels.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: "Android cihaz"
-                val existing = byId[id]
-                if (existing == null) {
-                    byId[id] = TvDevicePickerEntry(
-                        deviceId = id,
-                        label = label,
-                        ownerEmail = user.email,
-                        leftPercent = 0,
-                        rightPercent = 0,
-                        topPercent = 0,
-                        bottomPercent = 0,
-                    )
-                } else if (existing.ownerEmail.isBlank() && user.email.isNotBlank()) {
-                    byId[id] = existing.copy(ownerEmail = user.email)
-                }
-            }
         }
         byId.values.sortedWith(
             compareByDescending<TvDevicePickerEntry> { it.hasOverscan }
@@ -472,6 +458,45 @@ private fun AdminDashboardView(
                 }
             }
 
+            // Flat ultra-fast Televizo-style section tabs so only 1 lightweight card composes at a time
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+                    .background(SlateSurface),
+            ) {
+                AdminServerSection.entries.forEach { section ->
+                    val active = selectedSection == section
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clickable { selectedSection = section }
+                            .testTag("admin_section_${section.name.lowercase(Locale.ROOT)}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = section.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (active) BroadcastSky else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.7f)
+                                .height(2.dp)
+                                .background(if (active) BroadcastSky else Color.Transparent),
+                        )
+                    }
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -480,6 +505,7 @@ private fun AdminDashboardView(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 adminServersTabContent(
+                    section = selectedSection,
                     globalSettings = globalSettings,
                     overrides = channelOverrides,
                     tvDevices = knownTvDevices,

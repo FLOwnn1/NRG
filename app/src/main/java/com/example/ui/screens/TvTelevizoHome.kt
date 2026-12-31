@@ -102,18 +102,10 @@ fun TvTelevizoTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_nrg_logo),
-                contentDescription = stringResource(R.string.app_name_tv),
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(6.dp)),
-            )
-            Text(
-                text = stringResource(R.string.app_name_tv),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = colors.onBackground,
-                maxLines = 1,
+            TelevizoWordmark(
+                text = "NRG",
+                suffix = "TV",
+                modifier = Modifier.padding(end = 4.dp),
             )
             Box(
                 modifier = Modifier

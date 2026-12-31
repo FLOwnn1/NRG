@@ -1,16 +1,19 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,7 +67,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -73,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.AppTab
@@ -122,6 +128,7 @@ fun TelevizoMobileScaffold(
     var searchActive by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showSortDialog by remember { mutableStateOf(false) }
+    var showLayoutDialog by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
 
     val countryCounts = remember(uiState.channels) {
@@ -186,11 +193,10 @@ fun TelevizoMobileScaffold(
                         showOverflowMenu = false
                         showSortDialog = true
                     },
-                    onToggleLayout = {
+                    onOpenLayoutDialog = {
                         showOverflowMenu = false
-                        viewModel.toggleViewLayout()
+                        showLayoutDialog = true
                     },
-                    currentLayout = uiState.viewLayout,
                 )
             }
             page == TelevizoMobilePage.GROUP_LIST -> {
@@ -320,42 +326,88 @@ fun TelevizoMobileScaffold(
                     }
                 }
                 page == TelevizoMobilePage.GROUP_LIST -> {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        if (uiState.activeChannel != null) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(Color.Black)
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                playerStageContent()
-                                QuickScreenControlBar(
-                                    resizeMode = uiState.resizeMode,
-                                    isLandscapeForced = uiState.isLandscapeForced,
-                                    onFullscreen = viewModel::toggleFullscreen,
-                                    onRotate = viewModel::toggleLandscapeRotation,
-                                    onPip = onRequestPip,
-                                    onCycleResize = viewModel::cycleResizeMode,
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val isLandscapeWide = maxWidth >= 680.dp && uiState.activeChannel != null
+                        if (isLandscapeWide) {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                TelevizoChannelListBody(
+                                    channels = uiState.filteredChannels,
+                                    activeChannelId = uiState.activeChannel.id,
+                                    favoriteIds = uiState.favoriteIds,
+                                    viewLayout = uiState.viewLayout,
+                                    onPlayChannel = { ch -> viewModel.playChannel(ch) },
+                                    onToggleFavorite = viewModel::toggleFavorite,
+                                    emptyText = if (uiState.selectedTab == AppTab.FAVORITES) {
+                                        "Hələ seçilmiş kanal yoxdur"
+                                    } else if (uiState.showRecentOnly) {
+                                        "Hələ izlənilmiş kanal yoxdur"
+                                    } else {
+                                        "Bu qrupda kanal tapılmadı"
+                                    },
+                                    modifier = Modifier.weight(0.46f).fillMaxHeight(),
+                                )
+                                Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(colors.outline))
+                                Column(
+                                    modifier = Modifier
+                                        .weight(0.54f)
+                                        .fillMaxHeight()
+                                        .background(colors.background)
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    playerStageContent()
+                                    QuickScreenControlBar(
+                                        resizeMode = uiState.resizeMode,
+                                        isLandscapeForced = uiState.isLandscapeForced,
+                                        onFullscreen = viewModel::toggleFullscreen,
+                                        onRotate = viewModel::toggleLandscapeRotation,
+                                        onPip = onRequestPip,
+                                        onCycleResize = viewModel::cycleResizeMode,
+                                        isTvMode = uiState.isTvEdition || uiState.isTvDevice,
+                                        onOpenChannelList = { viewModel.setQuickChannelOverlay(true) },
+                                        onOpenQualityDialog = { viewModel.showQualityDialog(true) },
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                if (uiState.activeChannel != null) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Color.Black)
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        playerStageContent()
+                                        QuickScreenControlBar(
+                                            resizeMode = uiState.resizeMode,
+                                            isLandscapeForced = uiState.isLandscapeForced,
+                                            onFullscreen = viewModel::toggleFullscreen,
+                                            onRotate = viewModel::toggleLandscapeRotation,
+                                            onPip = onRequestPip,
+                                            onCycleResize = viewModel::cycleResizeMode,
+                                        )
+                                    }
+                                }
+                                TelevizoChannelListBody(
+                                    channels = uiState.filteredChannels,
+                                    activeChannelId = uiState.activeChannel?.id,
+                                    favoriteIds = uiState.favoriteIds,
+                                    viewLayout = uiState.viewLayout,
+                                    onPlayChannel = { ch -> viewModel.playChannel(ch) },
+                                    onToggleFavorite = viewModel::toggleFavorite,
+                                    emptyText = if (uiState.selectedTab == AppTab.FAVORITES) {
+                                        "Hələ seçilmiş kanal yoxdur"
+                                    } else if (uiState.showRecentOnly) {
+                                        "Hələ izlənilmiş kanal yoxdur"
+                                    } else {
+                                        "Bu qrupda kanal tapılmadı"
+                                    },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
-                        TelevizoChannelListBody(
-                            channels = uiState.filteredChannels,
-                            activeChannelId = uiState.activeChannel?.id,
-                            favoriteIds = uiState.favoriteIds,
-                            viewLayout = uiState.viewLayout,
-                            onPlayChannel = { ch -> viewModel.playChannel(ch) },
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            emptyText = if (uiState.selectedTab == AppTab.FAVORITES) {
-                                "Hələ seçilmiş kanal yoxdur"
-                            } else if (uiState.showRecentOnly) {
-                                "Hələ izlənilmiş kanal yoxdur"
-                            } else {
-                                "Bu qrupda kanal tapılmadı"
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
                     }
                 }
                 page == TelevizoMobilePage.SETTINGS -> {
@@ -367,7 +419,7 @@ fun TelevizoMobileScaffold(
                         onOpenQuality = { showQualityDialog = true },
                         onToggleLowPower = { viewModel.setLowPowerMode(!uiState.lowPowerMode) },
                         onOpenSort = { showSortDialog = true },
-                        onToggleLayout = viewModel::toggleViewLayout,
+                        onOpenLayout = { showLayoutDialog = true },
                     )
                 }
                 page == TelevizoMobilePage.ACCOUNT -> {
@@ -538,18 +590,112 @@ fun TelevizoMobileScaffold(
             },
         )
     }
+    if (showLayoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLayoutDialog = false },
+            containerColor = colors.surfaceContainerHigh,
+            title = { Text("Görünüş", color = colors.onBackground) },
+            text = {
+                Column {
+                    listOf(
+                        ChannelViewLayout.LIST to "Siyahı",
+                        ChannelViewLayout.GRID to "Şəbəkə",
+                    ).forEach { (layout, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clickable {
+                                    if (uiState.viewLayout != layout) viewModel.toggleViewLayout()
+                                    showLayoutDialog = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = uiState.viewLayout == layout,
+                                onClick = {
+                                    if (uiState.viewLayout != layout) viewModel.toggleViewLayout()
+                                    showLayoutDialog = false
+                                },
+                                colors = RadioButtonDefaults.colors(selectedColor = colors.primary),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(label, color = colors.onBackground)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLayoutDialog = false }) {
+                    Text("Bağla", color = colors.primary)
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Exact Televizo-style wordmark adapted for NRG in vibrant purple:
+ * Bold crisp white uppercase letters + purple circle with dark cut-out play triangle.
+ */
+@Composable
+fun TelevizoWordmark(
+    text: String = "NRG",
+    suffix: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.6.sp,
+            ),
+            color = colors.onBackground,
+            maxLines = 1,
+        )
+        Canvas(modifier = Modifier.size(21.dp)) {
+            drawCircle(color = colors.primary)
+            val cx = size.width * 0.54f
+            val cy = size.height * 0.50f
+            val r = size.minDimension * 0.27f
+            val path = Path().apply {
+                moveTo(cx - r * 0.72f, cy - r * 0.92f)
+                lineTo(cx + r * 0.96f, cy)
+                lineTo(cx - r * 0.72f, cy + r * 0.92f)
+                close()
+            }
+            drawPath(path = path, color = colors.background)
+        }
+        if (suffix != null) {
+            Text(
+                text = suffix,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp,
+                ),
+                color = colors.primary,
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 @Composable
 private fun TelevizoHomeTopBar(
     showOverflowMenu: Boolean,
-    currentLayout: ChannelViewLayout,
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onOverflowToggle: (Boolean) -> Unit,
     onFullSearch: () -> Unit,
     onSortClick: () -> Unit,
-    onToggleLayout: () -> Unit,
+    onOpenLayoutDialog: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerLow)) {
@@ -557,30 +703,10 @@ private fun TelevizoHomeTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
-                .padding(start = 16.dp, end = 4.dp),
+                .padding(start = 16.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_nrg_logo),
-                contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(6.dp)),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                color = colors.onBackground,
-                maxLines = 1,
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(colors.secondary),
-            )
+            TelevizoWordmark(text = stringResource(R.string.app_name))
             Spacer(modifier = Modifier.weight(1f))
             IconButton(
                 onClick = onSearchClick,
@@ -590,6 +716,7 @@ private fun TelevizoHomeTopBar(
                     imageVector = Icons.Filled.Search,
                     contentDescription = "Axtar",
                     tint = colors.onBackground,
+                    modifier = Modifier.size(23.dp),
                 )
             }
             IconButton(
@@ -600,6 +727,7 @@ private fun TelevizoHomeTopBar(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = "Ayarlar",
                     tint = colors.onBackground,
+                    modifier = Modifier.size(22.dp),
                 )
             }
             Box {
@@ -611,43 +739,69 @@ private fun TelevizoHomeTopBar(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = "Menyu",
                         tint = colors.onBackground,
+                        modifier = Modifier.size(23.dp),
                     )
                 }
                 DropdownMenu(
                     expanded = showOverflowMenu,
                     onDismissRequest = { onOverflowToggle(false) },
-                    modifier = Modifier.background(colors.surfaceContainerHigh),
+                    modifier = Modifier
+                        .width(218.dp)
+                        .background(colors.surfaceContainerHigh),
                 ) {
                     DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Filled.Search, null, tint = colors.onBackground) },
-                        text = { Text("Tam axtarış", color = colors.onBackground) },
-                        onClick = onFullSearch,
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null, tint = colors.onBackground) },
-                        text = { Text("Sıralama", color = colors.onBackground) },
-                        onClick = onSortClick,
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = {
-                            Icon(
-                                if (currentLayout == ChannelViewLayout.GRID) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
-                                null,
-                                tint = colors.onBackground,
-                            )
-                        },
+                        leadingIcon = { Icon(Icons.Filled.Search, null, tint = colors.onBackground, modifier = Modifier.size(20.dp)) },
                         text = {
                             Text(
-                                if (currentLayout == ChannelViewLayout.GRID) "Siyahı görünüşü" else "Şəbəkə görünüşü",
+                                "Tam axtarış",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = colors.onBackground,
                             )
                         },
-                        onClick = onToggleLayout,
+                        onClick = onFullSearch,
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null, tint = colors.onBackground, modifier = Modifier.size(20.dp)) },
+                        text = {
+                            Text(
+                                "Sıralama",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = colors.onBackground,
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = onSortClick,
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Filled.GridView, null, tint = colors.onBackground, modifier = Modifier.size(20.dp)) },
+                        text = {
+                            Text(
+                                "Görünüş",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = colors.onBackground,
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = onOpenLayoutDialog,
                     )
                 }
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.outline))
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.background))
     }
 }
 
@@ -676,19 +830,34 @@ private fun TelevizoSearchTopBar(
             ) {
                 Icon(Icons.Filled.Close, contentDescription = "Bağla", tint = colors.onBackground)
             }
-            Box(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Box(modifier = Modifier.weight(1f).padding(start = 6.dp, end = 12.dp)) {
                 if (query.isEmpty()) {
-                    Text(
-                        text = "Axtar...",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.primary.copy(alpha = 0.72f),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .width(2.dp)
+                                .height(22.dp)
+                                .background(colors.primary),
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = "Axtar...",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = colors.primary.copy(alpha = 0.80f),
+                        )
+                    }
                 }
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.titleMedium.copy(color = colors.onBackground),
+                    textStyle = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.sp,
+                        color = colors.onBackground,
+                    ),
                     cursorBrush = SolidColor(colors.primary),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -702,7 +871,7 @@ private fun TelevizoSearchTopBar(
                 }
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.primary.copy(alpha = 0.6f)))
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.background))
     }
 }
 
@@ -756,21 +925,27 @@ private fun TelevizoGroupRow(
     tag: String,
 ) {
     val colors = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    val rowBg = if (focused) colors.primaryContainer.copy(alpha = 0.55f) else colors.surface
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
-                .background(colors.surface)
+                .height(60.dp)
+                .background(rowBg)
+                .onFocusChanged { focused = it.isFocused }
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 18.dp)
                 .testTag(tag),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = labelColor,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = if (focused) Color.White else labelColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -778,22 +953,26 @@ private fun TelevizoGroupRow(
             if (count != null) {
                 Text(
                     text = "$count",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = if (focused) Color.White else colors.onBackground.copy(alpha = 0.88f),
+                    modifier = Modifier.padding(end = 10.dp),
                 )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = colors.onSurfaceVariant.copy(alpha = 0.65f),
+                tint = if (focused) Color.White else colors.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(22.dp),
             )
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(colors.outline),
+                .background(if (focused) colors.primary else colors.background),
         )
     }
 }
@@ -866,7 +1045,7 @@ private fun TelevizoSettingsList(
     onOpenQuality: () -> Unit,
     onToggleLowPower: () -> Unit,
     onOpenSort: () -> Unit,
-    onToggleLayout: () -> Unit,
+    onOpenLayout: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
@@ -878,7 +1057,7 @@ private fun TelevizoSettingsList(
         item(key = "set_account") {
             TelevizoSettingsRow(
                 label = "Hesab (Google giriş)",
-                subtitle = currentUserEmail ?: "Daxil olunmayıb",
+                value = currentUserEmail?.substringBefore('@') ?: "Giriş et",
                 onClick = onOpenAccount,
                 tag = "settings_account_row",
             )
@@ -888,16 +1067,19 @@ private fun TelevizoSettingsList(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
+                        .height(60.dp)
                         .background(colors.surface)
                         .clickable(onClick = onRefreshList)
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 18.dp)
                         .testTag("settings_refresh_row"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "Siyahını yenilə",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                         color = colors.onBackground,
                         modifier = Modifier.weight(1f),
                     )
@@ -907,19 +1089,33 @@ private fun TelevizoSettingsList(
                             color = colors.primary,
                             strokeWidth = 2.dp,
                         )
-                    } else {
-                        Icon(Icons.Filled.Refresh, null, tint = colors.primary)
                     }
                 }
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.outline))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.background))
             }
         }
         item(key = "set_quality") {
             TelevizoSettingsRow(
                 label = "Yayım keyfiyyəti",
-                subtitle = stringResource(uiState.qualityPreset.labelRes),
+                value = stringResource(uiState.qualityPreset.labelRes),
                 onClick = onOpenQuality,
                 tag = "settings_quality_row",
+            )
+        }
+        item(key = "set_sort") {
+            TelevizoSettingsRow(
+                label = "Sıralama",
+                value = if (uiState.sortMode == ChannelSortMode.NAME) "A–Z" else "Nömrə",
+                onClick = onOpenSort,
+                tag = "settings_sort_row",
+            )
+        }
+        item(key = "set_layout") {
+            TelevizoSettingsRow(
+                label = "Görünüş",
+                value = if (uiState.viewLayout == ChannelViewLayout.GRID) "Şəbəkə" else "Siyahı",
+                onClick = onOpenLayout,
+                tag = "settings_layout_row",
             )
         }
         item(key = "set_lowpower") {
@@ -927,25 +1123,22 @@ private fun TelevizoSettingsList(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
+                        .height(60.dp)
                         .background(colors.surface)
                         .clickable(onClick = onToggleLowPower)
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 18.dp)
                         .testTag("settings_low_power_row"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Yüngül performans rejimi",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                            color = colors.onBackground,
-                        )
-                        Text(
-                            text = "Zəif cihazlarda daha axıcı işləmə üçün",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = "Yüngül performans rejimi",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.onBackground,
+                        modifier = Modifier.weight(1f),
+                    )
                     Switch(
                         checked = uiState.lowPowerMode,
                         onCheckedChange = { onToggleLowPower() },
@@ -955,34 +1148,21 @@ private fun TelevizoSettingsList(
                         ),
                     )
                 }
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.outline))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.background))
             }
-        }
-        item(key = "set_sort") {
-            TelevizoSettingsRow(
-                label = "Sıralama",
-                subtitle = if (uiState.sortMode == ChannelSortMode.NAME) "Adına görə (A–Z)" else "Kanal nömrəsinə görə",
-                onClick = onOpenSort,
-                tag = "settings_sort_row",
-            )
-        }
-        item(key = "set_layout") {
-            TelevizoSettingsRow(
-                label = "Görünüş",
-                subtitle = if (uiState.viewLayout == ChannelViewLayout.GRID) "Şəbəkə" else "Siyahı",
-                onClick = onToggleLayout,
-                tag = "settings_layout_row",
-            )
         }
         item(key = "set_version_footer") {
             Text(
                 text = "${stringResource(R.string.app_name)}, versiya ${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 28.dp),
+                    .padding(vertical = 32.dp),
             )
         }
     }
@@ -991,46 +1171,58 @@ private fun TelevizoSettingsList(
 @Composable
 private fun TelevizoSettingsRow(
     label: String,
-    subtitle: String? = null,
+    value: String? = null,
     onClick: () -> Unit,
     tag: String,
 ) {
     val colors = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    val rowBg = if (focused) colors.primaryContainer.copy(alpha = 0.55f) else colors.surface
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (subtitle != null) 64.dp else 56.dp)
-                .background(colors.surface)
+                .height(60.dp)
+                .background(rowBg)
+                .onFocusChanged { focused = it.isFocused }
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 18.dp)
                 .testTag(tag),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = if (focused) Color.White else colors.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (value != null) {
                 Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                    color = colors.onBackground,
+                    text = value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (focused) Color.White.copy(alpha = 0.9f) else colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 8.dp),
                 )
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = colors.onSurfaceVariant.copy(alpha = 0.65f),
+                tint = if (focused) Color.White else colors.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(22.dp),
             )
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.outline))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(if (focused) colors.primary else colors.background),
+        )
     }
 }

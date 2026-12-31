@@ -154,6 +154,8 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private val LocalTvOverscan = compositionLocalOf { TvOverscanMargins() }
@@ -165,9 +167,9 @@ fun IptvHomeScreen(
     onRequestPip: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val playerState by viewModel.playerState.collectAsStateWithLifecycle()
-    val tvOsdState by viewModel.tvOsdState.collectAsStateWithLifecycle()
-    val exoPlayer by viewModel.playerFlow.collectAsStateWithLifecycle()
+    val isPlaying by remember(viewModel) {
+        viewModel.playerState.map { it.isPlaying }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
     val snackbarHostState = remember { SnackbarHostState() }
     val colors = MaterialTheme.colorScheme
     val isTvEdition = LocalIsTvTheme.current || uiState.isTvEdition || uiState.isTvDevice
@@ -175,11 +177,12 @@ fun IptvHomeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val auth = remember { Firebase.auth }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val authFlow = remember(auth) { auth.authStateFlow() }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
     // Defer silent Google auto sign-in so first frame & playlist parse finish with zero contention
     LaunchedEffect(Unit) {
-        delay(if (uiState.isUltraLowRam || isTvEdition) 1_200 else 650)
+        delay(if (uiState.isUltraLowRam || isTvEdition) 1_400 else 800)
         val cm = CredentialManager.create(context)
         attemptAutoSignIn(context = context, credentialManager = cm, scope = scope)
     }
@@ -220,16 +223,18 @@ fun IptvHomeScreen(
     val currentDeviceId = remember(context) { DeviceIdentity.getStableDeviceId(context) }
     val currentDeviceLabel = remember(context) { DeviceIdentity.getDeviceDisplayLabel(context) }
 
-    val tvDisplayConfig by remember(globalSettingsRepo, currentDeviceId) {
-        globalSettingsRepo.observeTvDisplayConfig(currentDeviceId)
-    }.collectAsStateWithLifecycle(initialValue = null)
-
     val isTvOverscanTarget = uiState.isTvEdition || uiState.isTvDevice
-    var savedOverscan by remember(context) { mutableStateOf(TvOverscanPrefs.load(context)) }
+    var savedOverscan by remember(context, isTvOverscanTarget) {
+        mutableStateOf(if (isTvOverscanTarget) TvOverscanPrefs.load(context) else TvOverscanMargins())
+    }
 
-    LaunchedEffect(tvDisplayConfig, isTvOverscanTarget) {
-        val remote = tvDisplayConfig
-        if (isTvOverscanTarget && remote != null) {
+    if (isTvOverscanTarget) {
+        val tvDisplayConfig by remember(globalSettingsRepo, currentDeviceId) {
+            globalSettingsRepo.observeTvDisplayConfig(currentDeviceId)
+        }.collectAsStateWithLifecycle(initialValue = null)
+
+        LaunchedEffect(tvDisplayConfig) {
+            val remote = tvDisplayConfig ?: return@LaunchedEffect
             val next = TvOverscanMargins(
                 leftPercent = remote.effectiveLeftPercent(),
                 rightPercent = remote.effectiveRightPercent(),
@@ -280,18 +285,15 @@ fun IptvHomeScreen(
         }
     }
 
-    BackHandler(enabled = isTvEdition || uiState.showQuickChannelOverlay || uiState.isFullscreen) {
+    BackHandler(enabled = uiState.showQuickChannelOverlay || uiState.isFullscreen) {
         when {
             uiState.showQuickChannelOverlay -> viewModel.setQuickChannelOverlay(false)
             uiState.isFullscreen -> viewModel.setFullscreen(false)
-            uiState.selectedTab != AppTab.CHANNELS -> viewModel.selectTab(AppTab.CHANNELS)
             else -> handleExitBack()
         }
     }
 
-    val activeQualityLabel = playerState.selectedTrackQualityId?.let { id ->
-        playerState.availableQualities.firstOrNull { it.id == id }?.let { "${it.height}p" }
-    } ?: stringResource(uiState.qualityPreset.labelRes)
+    val activeQualityLabel = stringResource(uiState.qualityPreset.labelRes)
 
     CompositionLocalProvider(
         LocalLowPowerMode provides (uiState.lowPowerMode || isTvEdition),
@@ -314,6 +316,12 @@ fun IptvHomeScreen(
             ) {
         val activeChannel = uiState.activeChannel
         if ((uiState.isInPipMode || uiState.isFullscreen) && activeChannel != null) {
+            val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+            val tvOsdState by viewModel.tvOsdState.collectAsStateWithLifecycle()
+            val exoPlayer by viewModel.playerFlow.collectAsStateWithLifecycle()
+            val fullscreenQualityLabel = playerState.selectedTrackQualityId?.let { id ->
+                playerState.availableQualities.firstOrNull { it.id == id }?.let { "${it.height}p" }
+            } ?: activeQualityLabel
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -325,7 +333,7 @@ fun IptvHomeScreen(
                     playerState = playerState,
                     resizeMode = uiState.resizeMode,
                     userAgentMode = uiState.userAgentMode,
-                    activeQualityLabel = activeQualityLabel,
+                    activeQualityLabel = fullscreenQualityLabel,
                     isFullscreen = uiState.isFullscreen,
                     isLandscapeForced = uiState.isLandscapeForced,
                     isInPipMode = uiState.isInPipMode,
@@ -397,118 +405,50 @@ fun IptvHomeScreen(
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            if (isTvEdition) {
-                Scaffold(
-                    containerColor = colors.background,
-                    contentWindowInsets = WindowInsets.safeDrawing,
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    topBar = {
-                        // Ultra-fast flat Televizo-style top bar for Android TV boxes (no Playlists tab)
-                        TvTelevizoTopBar(
-                            selectedTab = uiState.selectedTab,
-                            viewLayout = uiState.viewLayout,
-                            channelCount = uiState.channels.size,
-                            onSelectTab = viewModel::selectTab,
-                            onToggleLayout = viewModel::toggleViewLayout,
-                        )
-                    },
-                ) { innerPadding ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                    ) {
-                        if (uiState.isImporting || uiState.isLoadingPlaylist) {
-                            LinearProgressIndicator(
-                                color = colors.primary,
-                                trackColor = colors.surfaceContainerHigh,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-
-                        when (uiState.selectedTab) {
-                            AppTab.ACCOUNT -> {
-                                AccountTabScreen(
-                                    currentUser = currentUser,
-                                    accountViewModel = null,
-                                    deviceId = currentDeviceId,
-                                    allChannelsFree = true,
-                                    onAuthSuccess = {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Xoş gəldiniz!")
-                                        }
-                                    },
-                                    onShowMessage = { msg ->
-                                        scope.launch { snackbarHostState.showSnackbar(msg) }
-                                    },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-
-                            else -> {
-                                TvTelevizoWorkspace(
-                                    uiState = uiState,
-                                    viewModel = viewModel,
-                                    activeQualityLabel = activeQualityLabel,
-                                    playerStageContent = {
-                                        PlayerStageCard(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            onRequestPip = onRequestPip,
-                                        )
-                                    },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Authentic flat Televizo-style Mobile/Tablet UI in Deep Black & Purple (v2.1)
-                // No "Çalma listeleri", no subscription/premium UI; keeps Google Sign-In in Settings -> Hesab.
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        if (uiState.isImporting || uiState.isLoadingPlaylist) {
-                            LinearProgressIndicator(
-                                color = colors.primary,
-                                trackColor = colors.surfaceContainerHigh,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        TelevizoMobileScaffold(
-                            uiState = uiState,
-                            viewModel = viewModel,
-                            isPlaying = playerState.isPlaying,
-                            currentUser = currentUser,
-                            deviceId = currentDeviceId,
-                            onRequestPip = onRequestPip,
-                            onAuthSuccess = {
-                                scope.launch { snackbarHostState.showSnackbar("Xoş gəldiniz!") }
-                            },
-                            onShowMessage = { msg ->
-                                scope.launch { snackbarHostState.showSnackbar(msg) }
-                            },
-                            onExitRequest = handleExitBack,
-                            playerStageContent = {
-                                PlayerStageCard(
-                                    uiState = uiState,
-                                    viewModel = viewModel,
-                                    onRequestPip = onRequestPip,
-                                )
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
+            // Unified Televizo-style UI in Deep Black & Purple for BOTH Mobile AND TV Box (v2.1)
+            // No "Çalma listeleri", no subscription/premium UI; keeps Google Sign-In in Settings -> Hesab.
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (uiState.isImporting || uiState.isLoadingPlaylist) {
+                        LinearProgressIndicator(
+                            color = colors.primary,
+                            trackColor = colors.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    SnackbarHost(
-                        hostState = snackbarHostState,
+                    TelevizoMobileScaffold(
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        isPlaying = isPlaying,
+                        currentUser = currentUser,
+                        deviceId = currentDeviceId,
+                        onRequestPip = onRequestPip,
+                        onAuthSuccess = {
+                            scope.launch { snackbarHostState.showSnackbar("Xoş gəldiniz!") }
+                        },
+                        onShowMessage = { msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
+                        onExitRequest = handleExitBack,
+                        playerStageContent = {
+                            PlayerStageCard(
+                                uiState = uiState,
+                                viewModel = viewModel,
+                                onRequestPip = onRequestPip,
+                            )
+                        },
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(bottom = if (activeChannel != null) 62.dp else 10.dp),
+                            .weight(1f)
+                            .fillMaxWidth(),
                     )
                 }
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(bottom = if (activeChannel != null) 62.dp else 10.dp),
+                )
             }
 
             QuickChannelOverlay(
@@ -528,6 +468,7 @@ fun IptvHomeScreen(
                 onDismiss = { viewModel.setQuickChannelOverlay(false) },
             )
             if (isTvEdition && uiState.selectedTab == AppTab.CHANNELS && !uiState.showQuickChannelOverlay) {
+                val tvOsdState by viewModel.tvOsdState.collectAsStateWithLifecycle()
                 TvNumberZapOsd(
                     osdState = tvOsdState,
                     modifier = Modifier
@@ -539,6 +480,7 @@ fun IptvHomeScreen(
         }
 
         if (uiState.showQualityDialog) {
+            val playerState by viewModel.playerState.collectAsStateWithLifecycle()
             QualityPickerDialog(
                 availableTracks = playerState.availableQualities,
                 selectedTrackId = playerState.selectedTrackQualityId,

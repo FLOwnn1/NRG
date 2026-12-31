@@ -46,7 +46,10 @@ private data class ChannelBrandStyle(
     val backupLogoUrls: List<String> = emptyList(),
 )
 
+private val BRAND_CACHE = java.util.concurrent.ConcurrentHashMap<String, ChannelBrandStyle>()
+
 private fun lookupChannelBrand(name: String): ChannelBrandStyle {
+    BRAND_CACHE[name]?.let { return it }
     val n = name.lowercase()
     return when {
         n.contains("azad") || n == "atv" -> ChannelBrandStyle(
@@ -232,6 +235,8 @@ private fun lookupChannelBrand(name: String): ChannelBrandStyle {
                 gradient = palettes[abs(name.hashCode()) % palettes.size],
             )
         }
+    }.also { style ->
+        if (BRAND_CACHE.size < 600) BRAND_CACHE[name] = style
     }
 }
 
@@ -277,8 +282,8 @@ fun ChannelLogo(
         }
         if (!monogramOnly && activeUrl != null) {
             val context = LocalContext.current
-            val targetW = if (lowPower) 64 else 160
-            val targetH = if (lowPower) 42 else 100
+            val targetW = if (lowPower) 64 else 96
+            val targetH = if (lowPower) 42 else 64
             val imageRequest = remember(activeUrl, lowPower) {
                 ImageRequest.Builder(context)
                     .data(activeUrl)

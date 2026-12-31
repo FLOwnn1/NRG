@@ -95,7 +95,15 @@ data class TvDevicePickerEntry(
         get() = leftPercent > 0 || rightPercent > 0 || topPercent > 0 || bottomPercent > 0
 }
 
+enum class AdminServerSection(val label: String) {
+    UPDATE("Yeniləmə"),
+    SERVER("Server"),
+    TV_SCREEN("TV Ekran"),
+    CHANNELS("Kanallar"),
+}
+
 fun LazyListScope.adminServersTabContent(
+    section: AdminServerSection,
     globalSettings: AppSettings,
     overrides: List<ChannelOverride>,
     tvDevices: List<TvDevicePickerEntry>,
@@ -133,57 +141,64 @@ fun LazyListScope.adminServersTabContent(
     ) -> Unit,
     onDeleteOverride: (ChannelOverride) -> Unit,
 ) {
-    item(key = "admin_app_update_card") {
-        AdminAppUpdateCard(
-            globalSettings = globalSettings,
-            isBusy = isUpdateBusy,
-            statusMessage = updateStatus,
-            onPublish = onPublishAppUpdate,
-        )
-    }
-
-    item(key = "admin_remote_m3u_card") {
-        AdminRemotePlaylistCard(
-            globalSettings = globalSettings,
-            isBusy = isBusy,
-            onPublish = onPublishRemotePlaylist,
-        )
-    }
-
-    item(key = "admin_tv_overscan_card") {
-        AdminTvOverscanCard(
-            devices = tvDevices,
-            isBusy = isBusy,
-            onSave = onSaveTvOverscan,
-        )
-    }
-
-    item(key = "admin_add_channel_card") {
-        AdminAddChannelCard(
-            isBusy = isBusy,
-            onAdd = onAddCustomChannel,
-        )
-    }
-
-    item(key = "admin_hotfix_form_card") {
-        AdminChannelHotfixCard(
-            availableChannelNames = availableChannelNames,
-            isBusy = isBusy,
-            onSave = onSaveOverride,
-        )
-    }
-
-    if (overrides.isEmpty()) {
-        item(key = "admin_hotfix_empty") {
-            AdminServersEmptyCard(stringResource(R.string.admin_hotfix_empty))
+    when (section) {
+        AdminServerSection.UPDATE -> {
+            item(key = "admin_app_update_card") {
+                AdminAppUpdateCard(
+                    globalSettings = globalSettings,
+                    isBusy = isUpdateBusy,
+                    statusMessage = updateStatus,
+                    onPublish = onPublishAppUpdate,
+                )
+            }
         }
-    } else {
-        items(overrides, key = { "ov_${it.id}" }) { ov ->
-            AdminOverrideItemCard(
-                override = ov,
-                isBusy = ov.id in busyIds,
-                onDelete = { onDeleteOverride(ov) },
-            )
+        AdminServerSection.SERVER -> {
+            item(key = "admin_remote_m3u_card") {
+                AdminRemotePlaylistCard(
+                    globalSettings = globalSettings,
+                    isBusy = isBusy,
+                    onPublish = onPublishRemotePlaylist,
+                )
+            }
+        }
+        AdminServerSection.TV_SCREEN -> {
+            item(key = "admin_tv_overscan_card") {
+                AdminTvOverscanCard(
+                    devices = tvDevices,
+                    isBusy = isBusy,
+                    onSave = onSaveTvOverscan,
+                )
+            }
+        }
+        AdminServerSection.CHANNELS -> {
+            item(key = "admin_add_channel_card") {
+                AdminAddChannelCard(
+                    isBusy = isBusy,
+                    onAdd = onAddCustomChannel,
+                )
+            }
+
+            item(key = "admin_hotfix_form_card") {
+                AdminChannelHotfixCard(
+                    availableChannelNames = availableChannelNames,
+                    isBusy = isBusy,
+                    onSave = onSaveOverride,
+                )
+            }
+
+            if (overrides.isEmpty()) {
+                item(key = "admin_hotfix_empty") {
+                    AdminServersEmptyCard(stringResource(R.string.admin_hotfix_empty))
+                }
+            } else {
+                items(overrides, key = { "ov_${it.id}" }) { ov ->
+                    AdminOverrideItemCard(
+                        override = ov,
+                        isBusy = ov.id in busyIds,
+                        onDelete = { onDeleteOverride(ov) },
+                    )
+                }
+            }
         }
     }
 }
@@ -899,7 +914,7 @@ private fun AdminAppUpdateCard(
                         keyboardController?.hide()
                         when {
                             parsedCode <= 0 -> {
-                                localError = "Düzgün versiya kodu yazın (məs: 20)."
+                                localError = "Düzgün versiya kodu yazın (məs: 22)."
                             }
                             cleanMobile.isEmpty() && cleanTv.isEmpty() -> {
                                 localError = "Ən azı bir APK linki daxil edin (Mobil və ya TV)."

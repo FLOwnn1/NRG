@@ -32,8 +32,8 @@ class AzCanliApplication : Application(), ImageLoaderFactory {
             maxRequests = when {
                 ultraLow && tvMode -> 2
                 ultraLow || tvMode -> 3
-                perf.isLowEndDevice -> 4
-                else -> 8
+                perf.isLowEndDevice -> 3
+                else -> 4
             }
             maxRequestsPerHost = if (ultraLow || tvMode) 1 else 2
         }
@@ -42,28 +42,18 @@ class AzCanliApplication : Application(), ImageLoaderFactory {
             .dispatcher(logoDispatcher)
             .connectionPool(
                 if (ultraLow || tvMode) ConnectionPool(2, 15, TimeUnit.SECONDS)
-                else ConnectionPool(4, 30, TimeUnit.SECONDS)
+                else ConnectionPool(3, 20, TimeUnit.SECONDS)
             )
-            .connectTimeout(if (ultraLow || tvMode) 8 else 12, TimeUnit.SECONDS)
-            .readTimeout(if (ultraLow || tvMode) 10 else 15, TimeUnit.SECONDS)
+            .connectTimeout(if (ultraLow || tvMode) 6 else 8, TimeUnit.SECONDS)
+            .readTimeout(if (ultraLow || tvMode) 8 else 10, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
-                    .header(
-                        "User-Agent",
-                        "NRG/2.0 (Android; IPTV Channel Logo Loader)"
-                    )
+                    .header("User-Agent", "NRG/2.1 (Android; IPTV Channel Logo Loader)")
                     .header("Accept", "image/webp,image/png,image/jpeg,image/*,*/*;q=0.8")
                     .build()
-                var response = chain.proceed(request)
-                // Only retry HTTP 429 on non-low-RAM mobile devices; avoid blocking threads on 1 GB TV boxes
-                if (response.code == 429 && !ultraLow && !tvMode) {
-                    response.close()
-                    runCatching { Thread.sleep(500) }
-                    response = chain.proceed(request)
-                }
-                response
+                chain.proceed(request)
             }
             .build()
 
@@ -84,7 +74,7 @@ class AzCanliApplication : Application(), ImageLoaderFactory {
             .allowHardware(!ultraLow && !tvMode && !perf.isLowEndDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             .allowRgb565(true)
             .bitmapConfig(if (ultraLow || tvMode) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888)
-            .crossfade(!perf.isLowEndDevice && !tvMode)
+            .crossfade(false)
             .respectCacheHeaders(false)
             .memoryCache {
                 MemoryCache.Builder(this)
@@ -104,6 +94,7 @@ class AzCanliApplication : Application(), ImageLoaderFactory {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
             level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
         ) {
             cachedImageLoader?.memoryCache?.clear()
