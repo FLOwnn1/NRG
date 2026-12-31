@@ -1,0 +1,6 @@
+{
+  "name": "NRG",
+  "description": "Azərbaycan, Türkiyə, İdman və dünya kanallarını canlı izləmək üçün Cyberpunk dizaynlı, Android TV pult dəstəkli IPTV tətbiqi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

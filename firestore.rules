@@ -1,0 +1,394 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'kazimlirecebelix@gmail.com';
+    }
+
+    function effectiveMaxDevices(data) {
+      return (!('maxDevices' in data) || !(data.maxDevices is int)) ? 1 : data.maxDevices;
+    }
+    function existingBoundIds(data) {
+      return (!('boundDeviceIds' in data) || !(data.boundDeviceIds is list)) ? [] : data.boundDeviceIds;
+    }
+    function isValidOwnerDeviceAppend() {
+      return ('boundDeviceIds' in incoming()) &&
+             ('boundDeviceLabels' in incoming()) &&
+             incoming().boundDeviceIds.size() <= effectiveMaxDevices(existing()) &&
+             incoming().boundDeviceLabels.size() == incoming().boundDeviceIds.size() &&
+             incoming().boundDeviceIds.size() == existingBoundIds(existing()).size() + 1 &&
+             incoming().boundDeviceIds.hasAll(existingBoundIds(existing())) &&
+             !(incoming().boundDeviceIds[incoming().boundDeviceIds.size() - 1] in existingBoundIds(existing())) &&
+             incoming().boundDeviceIds[incoming().boundDeviceIds.size() - 1] is string &&
+             incoming().boundDeviceIds[incoming().boundDeviceIds.size() - 1].size() >= 8 &&
+             incoming().boundDeviceIds[incoming().boundDeviceIds.size() - 1].size() <= 80 &&
+             incoming().boundDeviceLabels[incoming().boundDeviceLabels.size() - 1] is string &&
+             incoming().boundDeviceLabels[incoming().boundDeviceLabels.size() - 1].size() <= 80;
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.subscriptionStatus in ['inactive', 'active', 'expired'] &&
+             data.planId in ['free', 'monthly_premium', 'yearly_premium'] &&
+             (!('billingProvider' in data) || data.billingProvider in ['none', 'manual_verified', 'google_play']) &&
+             (!('subscriptionExpiresAt' in data) || data.subscriptionExpiresAt is timestamp) &&
+             (!('lastActivatedBy' in data) || (data.lastActivatedBy is string && data.lastActivatedBy.size() <= 254)) &&
+             (!('maxDevices' in data) || (data.maxDevices is int && data.maxDevices >= 1 && data.maxDevices <= 10)) &&
+             (!('boundDeviceIds' in data) || (data.boundDeviceIds is list && data.boundDeviceIds.size() <= 10)) &&
+             (!('boundDeviceLabels' in data) || (data.boundDeviceLabels is list && data.boundDeviceLabels.size() <= 10)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSubscriptionRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 254 &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+             (
+               (data.planId == 'monthly_premium' && data.amountAzn is number && data.amountAzn == 4.99) ||
+               (data.planId == 'yearly_premium' && data.amountAzn is number && data.amountAzn == 39.99)
+             ) &&
+             data.paymentReference is string && data.paymentReference.size() >= 4 && data.paymentReference.size() <= 120 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 254)) &&
+             (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 240)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      // Users can initialize their own profile ONLY in the free/inactive state with default device limit (1)
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().subscriptionStatus == 'inactive' &&
+                       incoming().planId == 'free' &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'subscriptionStatus', 'planId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'email',
+                         'displayName',
+                         'photoUrl',
+                         'subscriptionStatus',
+                         'planId',
+                         'billingProvider',
+                         'maxDevices',
+                         'boundDeviceIds',
+                         'boundDeviceLabels',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       (!('billingProvider' in incoming()) || incoming().billingProvider == 'none') &&
+                       (!('maxDevices' in incoming()) || incoming().maxDevices == 1) &&
+                       (!('boundDeviceIds' in incoming()) || incoming().boundDeviceIds.size() == 0) &&
+                       (!('boundDeviceLabels' in incoming()) || incoming().boundDeviceLabels.size() == 0) &&
+                       incoming().createdAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      // Owners can update profile fields and append their own device up to maxDevices;
+      // ONLY verified admin can change subscription fields, maxDevices, or reset bound devices
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'boundDeviceIds', 'boundDeviceLabels', 'updatedAt']) &&
+                           (
+                             !incoming().diff(existing()).affectedKeys().hasAny(['boundDeviceIds', 'boundDeviceLabels']) ||
+                             isValidOwnerDeviceAppend()
+                           )
+                         ) ||
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'subscriptionStatus',
+                             'planId',
+                             'billingProvider',
+                             'subscriptionExpiresAt',
+                             'lastActivatedBy',
+                             'maxDevices',
+                             'boundDeviceIds',
+                             'boundDeviceLabels',
+                             'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if false;
+    }
+
+    // --- /subscription_requests/{requestId} ---
+    match /subscription_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      // Users can submit ONLY pending requests for themselves
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll(['userId', 'userEmail', 'userName', 'planId', 'amountAzn', 'paymentReference', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userEmail', 'userName', 'planId', 'amountAzn', 'paymentReference', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt <= request.time &&
+                       isValidSubscriptionRequest(incoming());
+
+      // Only verified admin can approve or reject pending requests
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidSubscriptionRequest(incoming()) &&
+                       isAdmin() &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status == 'pending' &&
+                       incoming().status in ['approved', 'rejected'] &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewNote', 'updatedAt']);
+
+      // Users may cancel (delete) their own still-pending request
+      allow delete: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       existing().userId == request.auth.uid &&
+                       existing().status == 'pending';
+    }
+
+    // --- /app_settings/global (Admin global free-access toggle, remote server playlist sync, TV overscan & in-app auto-update) ---
+    function isValidAppSettings(data) {
+      return data.allChannelsFree is bool &&
+             (!('remotePlaylistUrl' in data) || (
+               data.remotePlaylistUrl is string &&
+               data.remotePlaylistUrl.size() <= 500 &&
+               (data.remotePlaylistUrl == '' || data.remotePlaylistUrl.matches('^https?://.+'))
+             )) &&
+             (!('remotePlaylistVersion' in data) || (data.remotePlaylistVersion is int && data.remotePlaylistVersion >= 0)) &&
+             (!('remotePlaylistLabel' in data) || (data.remotePlaylistLabel is string && data.remotePlaylistLabel.size() <= 120)) &&
+             (!('tvOverscanPercent' in data) || (data.tvOverscanPercent is int && data.tvOverscanPercent >= 0 && data.tvOverscanPercent <= 15)) &&
+             (!('latestVersionCode' in data) || (data.latestVersionCode is int && data.latestVersionCode >= 0 && data.latestVersionCode <= 1000000)) &&
+             (!('latestVersionName' in data) || (data.latestVersionName is string && data.latestVersionName.size() <= 40)) &&
+             (!('updateMobileUrl' in data) || (
+               data.updateMobileUrl is string &&
+               data.updateMobileUrl.size() <= 600 &&
+               (data.updateMobileUrl == '' || data.updateMobileUrl.matches('^https?://.+'))
+             )) &&
+             (!('updateTvUrl' in data) || (
+               data.updateTvUrl is string &&
+               data.updateTvUrl.size() <= 600 &&
+               (data.updateTvUrl == '' || data.updateTvUrl.matches('^https?://.+'))
+             )) &&
+             (!('updateChangelog' in data) || (data.updateChangelog is string && data.updateChangelog.size() <= 2000)) &&
+             (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 254)) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /app_settings/{settingId} {
+      allow get: if settingId == 'global';
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+                               settingId == 'global' &&
+                               incoming().keys().hasAll(['allChannelsFree', 'updatedAt']) &&
+                               incoming().keys().hasOnly([
+                                 'allChannelsFree',
+                                 'remotePlaylistUrl',
+                                 'remotePlaylistVersion',
+                                 'remotePlaylistLabel',
+                                 'tvOverscanPercent',
+                                 'latestVersionCode',
+                                 'latestVersionName',
+                                 'updateMobileUrl',
+                                 'updateTvUrl',
+                                 'updateChangelog',
+                                 'updatedBy',
+                                 'updatedAt'
+                               ]) &&
+                               isValidAppSettings(incoming());
+      allow delete: if false;
+    }
+
+    // --- /channel_overrides/{overrideId} (Instant admin per-channel stream hotfix, hide, or add custom channel) ---
+    function isValidChannelOverride(data) {
+      return data.channelName is string &&
+             data.channelName.size() >= 1 &&
+             data.channelName.size() <= 120 &&
+             data.streamUrl is string &&
+             data.streamUrl.size() <= 600 &&
+             data.disabled is bool &&
+             (data.disabled == true || data.streamUrl.matches('^https?://.+')) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+             (!('isNew' in data) || data.isNew is bool) &&
+             (!('country' in data) || (data.country is string && data.country.size() <= 60)) &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 60)) &&
+             (!('logoUrl' in data) || (
+               data.logoUrl is string &&
+               data.logoUrl.size() <= 500 &&
+               (data.logoUrl == '' || data.logoUrl.matches('^https?://.+'))
+             )) &&
+             (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 254)) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /channel_overrides/{overrideId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() &&
+                               isValidId(overrideId) &&
+                               incoming().keys().hasAll(['channelName', 'streamUrl', 'disabled', 'updatedAt']) &&
+                               incoming().keys().hasOnly([
+                                 'channelName',
+                                 'streamUrl',
+                                 'disabled',
+                                 'note',
+                                 'isNew',
+                                 'country',
+                                 'category',
+                                 'logoUrl',
+                                 'updatedBy',
+                                 'updatedAt'
+                               ]) &&
+                               isValidChannelOverride(incoming());
+      allow delete: if isAdmin() && isValidId(overrideId);
+    }
+
+    // --- /tv_display_configs/{deviceId} (Per-TV overscan / screen safe-margin controlled solely by admin) ---
+    function isValidTvDisplayConfig(data) {
+      return data.deviceId is string &&
+             data.deviceId.size() >= 8 &&
+             data.deviceId.size() <= 80 &&
+             data.label is string &&
+             data.label.size() >= 1 &&
+             data.label.size() <= 80 &&
+             data.overscanPercent is int &&
+             data.overscanPercent >= 0 &&
+             data.overscanPercent <= 25 &&
+             (!('overscanHorizontalPercent' in data) || (
+               data.overscanHorizontalPercent is int &&
+               data.overscanHorizontalPercent >= 0 &&
+               data.overscanHorizontalPercent <= 25
+             )) &&
+             (!('overscanVerticalPercent' in data) || (
+               data.overscanVerticalPercent is int &&
+               data.overscanVerticalPercent >= 0 &&
+               data.overscanVerticalPercent <= 25
+             )) &&
+             (!('overscanLeftPercent' in data) || (
+               data.overscanLeftPercent is int &&
+               data.overscanLeftPercent >= 0 &&
+               data.overscanLeftPercent <= 20
+             )) &&
+             (!('overscanRightPercent' in data) || (
+               data.overscanRightPercent is int &&
+               data.overscanRightPercent >= 0 &&
+               data.overscanRightPercent <= 20
+             )) &&
+             (!('overscanTopPercent' in data) || (
+               data.overscanTopPercent is int &&
+               data.overscanTopPercent >= 0 &&
+               data.overscanTopPercent <= 20
+             )) &&
+             (!('overscanBottomPercent' in data) || (
+               data.overscanBottomPercent is int &&
+               data.overscanBottomPercent >= 0 &&
+               data.overscanBottomPercent <= 20
+             )) &&
+             (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 254)) &&
+             (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 254)) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /tv_display_configs/{deviceId} {
+      // Each TV reads only its own display config document in real time; admin lists all TVs
+      allow get: if isValidId(deviceId);
+      allow list: if isAdmin();
+
+      // Signed-in TV can register itself with 0% overscan; admin can create with any valid value
+      allow create: if isValidId(deviceId) &&
+                       incoming().deviceId == deviceId &&
+                       incoming().keys().hasAll(['deviceId', 'label', 'overscanPercent', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'deviceId',
+                         'label',
+                         'ownerEmail',
+                         'overscanPercent',
+                         'overscanHorizontalPercent',
+                         'overscanVerticalPercent',
+                         'overscanLeftPercent',
+                         'overscanRightPercent',
+                         'overscanTopPercent',
+                         'overscanBottomPercent',
+                         'updatedBy',
+                         'updatedAt'
+                       ]) &&
+                       isValidTvDisplayConfig(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           isSignedIn() &&
+                           incoming().overscanPercent == 0 &&
+                           (!('overscanHorizontalPercent' in incoming()) || incoming().overscanHorizontalPercent == 0) &&
+                           (!('overscanVerticalPercent' in incoming()) || incoming().overscanVerticalPercent == 0) &&
+                           (!('overscanLeftPercent' in incoming()) || incoming().overscanLeftPercent == 0) &&
+                           (!('overscanRightPercent' in incoming()) || incoming().overscanRightPercent == 0) &&
+                           (!('overscanTopPercent' in incoming()) || incoming().overscanTopPercent == 0) &&
+                           (!('overscanBottomPercent' in incoming()) || incoming().overscanBottomPercent == 0)
+                         )
+                       );
+
+      // Admin controls all 4 overscan edges; signed-in devices may only refresh label/ownerEmail/updatedAt
+      allow update: if isValidId(deviceId) &&
+                       incoming().deviceId == existing().deviceId &&
+                       isValidTvDisplayConfig(incoming()) &&
+                       (
+                         (
+                           isAdmin() &&
+                           incoming().keys().hasOnly([
+                             'deviceId',
+                             'label',
+                             'ownerEmail',
+                             'overscanPercent',
+                             'overscanHorizontalPercent',
+                             'overscanVerticalPercent',
+                             'overscanLeftPercent',
+                             'overscanRightPercent',
+                             'overscanTopPercent',
+                             'overscanBottomPercent',
+                             'updatedBy',
+                             'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isSignedIn() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['label', 'ownerEmail', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(deviceId);
+    }
+  }
+}

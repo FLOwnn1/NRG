@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and verified monthly subscription entitlement.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the account owner." },
+        "email": { "type": "string", "description": "Verified Google account email." },
+        "displayName": { "type": "string", "description": "User display name shown in the Account tab." },
+        "photoUrl": { "type": "string", "description": "Optional Google profile avatar URL." },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["inactive", "active", "expired"],
+          "description": "Current subscription state; only admin/server may set active or expired."
+        },
+        "planId": {
+          "type": "string",
+          "enum": ["free", "monthly_premium", "yearly_premium"],
+          "description": "Active plan identifier."
+        },
+        "billingProvider": {
+          "type": "string",
+          "enum": ["none", "manual_verified", "google_play"],
+          "description": "Verification source for the active subscription."
+        },
+        "subscriptionExpiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Expiration timestamp for the monthly subscription (Firestore Timestamp)."
+        },
+        "lastActivatedBy": {
+          "type": "string",
+          "description": "UID or email of the admin/system that last activated the plan."
+        },
+        "maxDevices": {
+          "type": "integer",
+          "description": "Maximum simultaneous bound devices allowed for this account (default 1, range 1..10). Admin-only."
+        },
+        "boundDeviceIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "SHA-256 hashed device identifiers bound to this account (append-only for owner within maxDevices; admin can reset)."
+        },
+        "boundDeviceLabels": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Human-readable model names aligned with boundDeviceIds for display in the admin panel."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "email", "displayName", "subscriptionStatus", "planId", "createdAt", "updatedAt"]
+    },
+    "SubscriptionRequest": {
+      "title": "SubscriptionRequest",
+      "description": "User-submitted monthly payment verification request waiting for approval/webhook activation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the requester." },
+        "userEmail": { "type": "string", "description": "Google account email of the requester." },
+        "userName": { "type": "string", "description": "Display name of the requester." },
+        "planId": { "type": "string", "enum": ["monthly_premium", "yearly_premium"], "description": "Requested plan ID." },
+        "amountAzn": { "type": "number", "description": "Plan fee amount in AZN (4.99 monthly, 39.99 yearly)." },
+        "paymentReference": { "type": "string", "description": "Transaction/receipt reference code submitted by the user." },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Approval state; clients can only create pending requests."
+        },
+        "reviewedBy": { "type": "string", "description": "Admin email or system identifier that reviewed the request." },
+        "reviewNote": { "type": "string", "description": "Optional note from reviewer." },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "userEmail", "userName", "planId", "amountAzn", "paymentReference", "status", "createdAt", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global application settings controlled solely by verified admin (free access toggle and remote M3U playlist sync).",
+      "type": "object",
+      "properties": {
+        "allChannelsFree": { "type": "boolean", "description": "When true, all channels are unlocked for every user." },
+        "remotePlaylistUrl": { "type": "string", "description": "Optional remote http/https M3U/M3U8 playlist URL synced live to all devices." },
+        "remotePlaylistVersion": { "type": "integer", "description": "Monotonic version bumped by admin to trigger live playlist refresh without APK rebuild." },
+        "remotePlaylistLabel": { "type": "string", "description": "Optional display label for the currently published remote playlist." },
+        "tvOverscanPercent": { "type": "integer", "description": "TV overscan safe-margin percentage (0..15) applied symmetrically to prevent CRT/SRT edge cropping." },
+        "latestVersionCode": { "type": "integer", "description": "Latest published Android versionCode for in-app update prompts (0 disables prompt)." },
+        "latestVersionName": { "type": "string", "description": "Human-readable version label displayed in the update dialog (e.g. 2.0)." },
+        "updateMobileUrl": { "type": "string", "description": "Direct http/https APK URL downloaded in-app by Mobile devices." },
+        "updateTvUrl": { "type": "string", "description": "Direct http/https APK URL downloaded in-app by Android TV devices." },
+        "updateChangelog": { "type": "string", "description": "Release notes and bug fixes shown inside the update dialog." },
+        "updatedBy": { "type": "string", "description": "Verified admin email that last updated the setting." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["allChannelsFree", "updatedAt"]
+    },
+    "ChannelOverride": {
+      "title": "ChannelOverride",
+      "description": "Admin-managed per-channel stream URL hotfix, disable flag, or newly added custom channel applied live on all Mobile and TV devices.",
+      "type": "object",
+      "properties": {
+        "channelName": { "type": "string", "description": "Channel display name matched using normalized AZ/TR folding." },
+        "streamUrl": { "type": "string", "description": "Replacement or new http/https stream URL (required when disabled is false)." },
+        "disabled": { "type": "boolean", "description": "When true, hides the channel from all devices." },
+        "note": { "type": "string", "description": "Optional admin note describing the hotfix or channel." },
+        "isNew": { "type": "boolean", "description": "When true, appends/inserts this entry as a new custom channel if not already in the playlist." },
+        "country": { "type": "string", "description": "Optional country section for custom channels (e.g. Azərbaycan, Türkiyə)." },
+        "category": { "type": "string", "description": "Optional category label for custom channels." },
+        "logoUrl": { "type": "string", "description": "Optional http/https logo URL for custom channels." },
+        "updatedBy": { "type": "string", "description": "Verified admin email." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["channelName", "streamUrl", "disabled", "updatedAt"]
+    },
+    "TvDisplayConfig": {
+      "title": "TvDisplayConfig",
+      "description": "Per-device TV overscan safe-margin setting controlled solely by verified admin so only selected TVs shrink.",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string", "description": "Stable SHA-256 device identifier matching document ID." },
+        "label": { "type": "string", "description": "Human-readable TV model label (e.g. Xiaomi MiBox (TV))." },
+        "ownerEmail": { "type": "string", "description": "Optional Google email of the signed-in account on that TV." },
+        "overscanPercent": { "type": "integer", "description": "Legacy combined TV overscan percentage (0..25)." },
+        "overscanHorizontalPercent": { "type": "integer", "description": "Total left+right TV overscan percentage (0..25)." },
+        "overscanVerticalPercent": { "type": "integer", "description": "Total top+bottom TV overscan percentage (0..25)." },
+        "overscanLeftPercent": { "type": "integer", "description": "Independent left edge TV overscan percentage (0..20)." },
+        "overscanRightPercent": { "type": "integer", "description": "Independent right edge TV overscan percentage (0..20)." },
+        "overscanTopPercent": { "type": "integer", "description": "Independent top edge TV overscan percentage (0..20)." },
+        "overscanBottomPercent": { "type": "integer", "description": "Independent bottom edge TV overscan percentage (0..20)." },
+        "updatedBy": { "type": "string", "description": "Verified admin email that last updated the setting." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["deviceId", "label", "overscanPercent", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user account profile and subscription entitlement (private to owner and verified admin)."
+    },
+    "/subscription_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/SubscriptionRequest" },
+      "description": "Monthly payment verification requests submitted by users and approved by admin/backend."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global admin-controlled configuration document (/app_settings/global)."
+    },
+    "/channel_overrides/{overrideId}": {
+      "schema": { "$ref": "#/entities/ChannelOverride" },
+      "description": "Publicly readable live channel URL hotfixes and disable flags managed solely by verified admin."
+    },
+    "/tv_display_configs/{deviceId}": {
+      "schema": { "$ref": "#/entities/TvDisplayConfig" },
+      "description": "Per-TV overscan display configs readable by document ID on the target device and managed solely by verified admin."
+    }
+  }
+}
