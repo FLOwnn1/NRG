@@ -354,6 +354,19 @@ fun VideoPlayerPanel(
             )
         }
 
+        // Clean transition curtain: hide previous channel's frozen frame immediately while the
+        // new channel connects so users never see a 1–2s stale picture freeze during zap.
+        val isWaitingFirstFrame = playerState.videoWidth == 0 &&
+            playerState.isBuffering &&
+            playerState.errorMessage == null
+        if (isWaitingFirstFrame) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+            )
+        }
+
         // Buffering / Connecting Indicator — spinner is locked to the EXACT Alignment.Center
         // position of the 62.dp Play/Pause button so there is zero jump or overlap.
         val isShowingLoader = playerState.isBuffering && playerState.errorMessage == null
@@ -361,7 +374,9 @@ fun VideoPlayerPanel(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.25f)),
+                    .background(
+                        if (isWaitingFirstFrame) Color.Transparent else Color.Black.copy(alpha = 0.25f)
+                    ),
             ) {
                 Box(
                     modifier = Modifier

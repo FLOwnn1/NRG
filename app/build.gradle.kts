@@ -23,8 +23,8 @@ android {
     }
     minSdk = 24
     targetSdk = 37
-    versionCode = 19
-    versionName = "1.9"
+    versionCode = 20
+    versionName = "2.0"
 
     buildConfigField("boolean", "IS_TV_EDITION", isTvEdition.toString())
     manifestPlaceholders["appLabel"] = if (isTvEdition) "NRG TV" else "@string/app_name"

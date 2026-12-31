@@ -980,7 +980,7 @@ private fun AdminAppUpdateCard(
             }
 
             Text(
-                text = "Qeyd: Bildirişin görünməsi üçün versiya kodu cihazdakı versiyadan böyük olmalıdır (hazırda v1.9 = 19, yeni üçün 20 yazın).",
+                text = "Qeyd: Bildirişin görünməsi üçün versiya kodu cihazdakı versiyadan böyük olmalıdır (hazırda v2.0 = 20, yeni üçün 21 yazın).",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextMuted,
             )

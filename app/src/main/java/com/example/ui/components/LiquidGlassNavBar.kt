@@ -61,14 +61,15 @@ fun Modifier.liquidGlassSurface(
     tintAlpha: Float = 0.80f,
 ): Modifier {
     val lowPower = LocalLowPowerMode.current
+    val isTv = com.example.ui.theme.LocalIsTvTheme.current
     val colors = MaterialTheme.colorScheme
-    if (lowPower) {
-        val flatRim = remember(colors.primary) {
-            BorderStroke(width = 1.dp, color = colors.primary.copy(alpha = 0.30f))
+    if (lowPower || isTv) {
+        val flatRim = remember(colors.outline) {
+            BorderStroke(width = 1.dp, color = colors.outline)
         }
         return this
             .clip(shape)
-            .background(colors.surfaceContainerLow.copy(alpha = (tintAlpha + 0.12f).coerceAtMost(0.96f)))
+            .background(colors.surfaceContainerLow)
             .border(border = flatRim, shape = shape)
     }
 

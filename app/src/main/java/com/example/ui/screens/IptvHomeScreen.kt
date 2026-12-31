@@ -441,10 +441,11 @@ fun IptvHomeScreen(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     if (isTvEdition) {
-                        // Dedicated horizontal Cinema Command Bar for Android TV (completely distinct from Mobile!)
-                        TvTopCommandBar(
+                        // Ultra-fast flat Televizo-style top bar for Android TV boxes
+                        TvTelevizoTopBar(
                             selectedTab = uiState.selectedTab,
                             viewLayout = uiState.viewLayout,
+                            channelCount = uiState.channels.size,
                             onSelectTab = viewModel::selectTab,
                             onToggleLayout = viewModel::toggleViewLayout,
                         )
@@ -594,86 +595,19 @@ fun IptvHomeScreen(
                             }
 
                             else -> {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    // Left: Cinema 16:9 Stage + TV-only remote control dock
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(0.54f)
-                                            .fillMaxHeight(),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
+                                TvTelevizoWorkspace(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    activeQualityLabel = activeQualityLabel,
+                                    playerStageContent = {
                                         PlayerStageCard(
                                             uiState = uiState,
                                             viewModel = viewModel,
                                             onRequestPip = onRequestPip,
                                         )
-                                        if (activeChannel != null) {
-                                            QuickScreenControlBar(
-                                                resizeMode = uiState.resizeMode,
-                                                isLandscapeForced = false,
-                                                onFullscreen = viewModel::toggleFullscreen,
-                                                onRotate = {},
-                                                onPip = {},
-                                                onCycleResize = viewModel::cycleResizeMode,
-                                                isTvMode = true,
-                                                onOpenChannelList = { viewModel.setQuickChannelOverlay(true) },
-                                                onOpenQualityDialog = { viewModel.showQualityDialog(true) },
-                                                activeQualityLabel = activeQualityLabel,
-                                            )
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = colors.surfaceContainerLow,
-                                                border = BorderStroke(1.dp, colors.outline),
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                ) {
-                                                    Text(
-                                                        text = "#${activeChannel.number.toString().padStart(2, '0')} • ${activeChannel.name}",
-                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                        color = colors.primary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f),
-                                                    )
-                                                    Text(
-                                                        text = stringResource(R.string.tv_tap_again_fullscreen),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = colors.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Right: Pinned sticky Channel List Panel (NEVER disappears on scroll up!)
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = colors.surfaceContainerLow,
-                                        border = BorderStroke(1.dp, colors.outline),
-                                        modifier = Modifier
-                                            .weight(0.46f)
-                                            .fillMaxHeight(),
-                                    ) {
-                                        ChannelBrowserContent(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            includePlayerHeader = false,
-                                            isTvLayout = true,
-                                            onRequestPip = onRequestPip,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    }
-                                }
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             }
                         }
                     } else if (isWideScreen) {
@@ -891,174 +825,6 @@ fun IptvHomeScreen(
 }
 
 @Composable
-private fun TvTopCommandBar(
-    selectedTab: AppTab,
-    viewLayout: ChannelViewLayout,
-    onSelectTab: (AppTab) -> Unit,
-    onToggleLayout: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        color = colors.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // Brand badge
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_nrg_logo),
-                        contentDescription = stringResource(R.string.app_name_tv),
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                    )
-                    Column {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.app_name_tv),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colors.onBackground,
-                                maxLines = 1,
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(5.dp),
-                                color = colors.secondary.copy(alpha = 0.22f),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.tv_lite_badge),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.secondary,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(R.string.tv_edition_subtitle),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                // Horizontal Liquid Glass TV pill navigation (distinct icons from Mobile!)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .liquidGlassSurface(
-                            shape = RoundedCornerShape(16.dp),
-                            cornerRadius = 16.dp,
-                            elevation = 8.dp,
-                            tintAlpha = 0.78f,
-                        )
-                        .padding(4.dp),
-                ) {
-                    AppTab.entries.forEach { tab ->
-                        val selected = selectedTab == tab
-                        var focused by remember { mutableStateOf(false) }
-                        Surface(
-                            onClick = { onSelectTab(tab) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = when {
-                                focused -> colors.primaryContainer
-                                selected -> colors.primaryContainer.copy(alpha = 0.30f)
-                                else -> colors.surface
-                            },
-                            border = BorderStroke(
-                                width = if (focused) 2.5.dp else 1.dp,
-                                color = when {
-                                    focused -> colors.primary
-                                    selected -> colors.primary.copy(alpha = 0.8f)
-                                    else -> colors.outline
-                                },
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .onFocusChanged { focused = it.isFocused }
-                                .testTag("tv_nav_tab_${tab.name.lowercase()}"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                TabIcon(
-                                    tab = tab,
-                                    selected = selected || focused,
-                                    isTv = true,
-                                    tint = if (focused || selected) Color.White else colors.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = stringResource(tab.labelRes),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
-                                    ),
-                                    color = if (focused || selected) Color.White else colors.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-
-                    if (selectedTab == AppTab.CHANNELS || selectedTab == AppTab.FAVORITES) {
-                        var layoutFocused by remember { mutableStateOf(false) }
-                        Surface(
-                            onClick = onToggleLayout,
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (layoutFocused) colors.surfaceContainerHighest else colors.surface,
-                            border = BorderStroke(
-                                width = if (layoutFocused) 2.5.dp else 1.dp,
-                                color = if (layoutFocused) colors.primary else colors.outline,
-                            ),
-                            modifier = Modifier
-                                .size(48.dp)
-                                .onFocusChanged { layoutFocused = it.isFocused }
-                                .testTag("toggle_layout_button"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (viewLayout == ChannelViewLayout.GRID) {
-                                        Icons.AutoMirrored.Filled.FormatListBulleted
-                                    } else {
-                                        Icons.Filled.GridView
-                                    },
-                                    contentDescription = stringResource(
-                                        if (viewLayout == ChannelViewLayout.GRID) {
-                                            R.string.action_list_view
-                                        } else {
-                                            R.string.action_grid_view
-                                        }
-                                    ),
-                                    tint = if (layoutFocused) colors.primary else colors.onSurfaceVariant,
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            HorizontalDivider(color = colors.outline)
-        }
-    }
-}
-
-@Composable
 private fun TabIcon(
     tab: AppTab,
     selected: Boolean,
@@ -1157,14 +923,16 @@ private fun PlayerStageCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            colors = if (isTv) {
-                                listOf(Color(0xFF071326), Color(0xFF0E2547), Color(0xFF080E1B))
-                            } else {
-                                listOf(Color(0xFF0A1811), Color(0xFF122B1E), Color(0xFF0C120E))
-                            }
-                        )
+                    .then(
+                        if (isTv) {
+                            Modifier.background(colors.surfaceContainerLow)
+                        } else {
+                            Modifier.background(
+                                Brush.linearGradient(
+                                    colors = listOf(Color(0xFF0A1811), Color(0xFF122B1E), Color(0xFF0C120E))
+                                )
+                            )
+                        }
                     )
                     .padding(18.dp),
             ) {

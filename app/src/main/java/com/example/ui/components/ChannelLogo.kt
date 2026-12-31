@@ -244,7 +244,7 @@ fun ChannelLogo(
     padding: Dp = 6.dp,
     monogramOnly: Boolean = false,
 ) {
-    val lowPower = LocalLowPowerMode.current
+    val lowPower = LocalLowPowerMode.current || com.example.ui.theme.LocalIsTvTheme.current
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val brand = remember(name) { lookupChannelBrand(name) }
     val candidates = remember(logoUrl, brand, lowPower) {
@@ -277,8 +277,8 @@ fun ChannelLogo(
         }
         if (!monogramOnly && activeUrl != null) {
             val context = LocalContext.current
-            val targetW = if (lowPower) 72 else 160
-            val targetH = if (lowPower) 48 else 100
+            val targetW = if (lowPower) 64 else 160
+            val targetH = if (lowPower) 42 else 100
             val imageRequest = remember(activeUrl, lowPower) {
                 ImageRequest.Builder(context)
                     .data(activeUrl)
@@ -287,6 +287,7 @@ fun ChannelLogo(
                     .size(targetW, targetH)
                     .precision(Precision.INEXACT)
                     .bitmapConfig(if (lowPower) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888)
+                    .allowHardware(!lowPower)
                     .crossfade(false)
                     .build()
             }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -449,8 +450,104 @@ private fun QuickChannelRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isTv = LocalIsTvTheme.current
     val colors = MaterialTheme.colorScheme
     var isFocused by remember { mutableStateOf(false) }
+
+    if (isTv) {
+        val rowBg = when {
+            isFocused -> colors.primaryContainer
+            isActive -> colors.surfaceContainerHigh
+            else -> Color.Transparent
+        }
+        Column(modifier = modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(rowBg)
+                    .onFocusChanged { isFocused = it.isFocused }
+                    .clickable(onClick = onClick)
+                    .testTag("quick_channel_${channel.number}"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(48.dp)
+                        .background(
+                            when {
+                                isFocused -> Color.White
+                                isActive -> colors.primary
+                                else -> Color.Transparent
+                            }
+                        ),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = channel.number.toString().padStart(2, '0'),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = when {
+                        isFocused -> Color.White
+                        isActive -> colors.primary
+                        else -> colors.onSurfaceVariant
+                    },
+                    modifier = Modifier.width(36.dp),
+                )
+                ChannelLogo(
+                    name = channel.name,
+                    logoUrl = channel.logoUrl,
+                    cornerRadius = 4.dp,
+                    padding = 2.dp,
+                    monogramOnly = true,
+                    modifier = Modifier.size(width = 42.dp, height = 28.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = channel.name,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isFocused) Color.White else if (isActive) colors.primary else colors.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${channel.countryFlag} ${channel.category}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isFocused) Color.White.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (isLocked) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = stringResource(R.string.badge_premium),
+                        tint = colors.secondary,
+                        modifier = Modifier
+                            .padding(end = 10.dp)
+                            .size(16.dp),
+                    )
+                } else if (isActive) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .size(8.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(if (isFocused) Color.White else colors.primary),
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.outlineVariant),
+            )
+        }
+        return
+    }
+
     val bgColor = when {
         isFocused -> colors.surfaceContainerHighest
         isActive -> colors.surfaceContainerHigh

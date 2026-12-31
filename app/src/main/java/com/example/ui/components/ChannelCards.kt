@@ -384,3 +384,150 @@ fun ChannelListRow(
         }
     }
 }
+
+/**
+ * Ultra-lightweight Televizo-style flat channel row designed specifically for Android TV boxes.
+ * Avoids Surface elevation, BorderStroke allocations, shadows, and graphicsLayer transforms so
+ * scrolling 500+ channels stays instant and crash-free even on 1 GB RAM Mali-400/450 boxes.
+ */
+@Composable
+fun TvTelevizoChannelRow(
+    channel: IptvChannel,
+    isActive: Boolean,
+    isFavorite: Boolean,
+    isLocked: Boolean = false,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    var isFocused by remember { mutableStateOf(false) }
+
+    val rowBg = when {
+        isFocused -> colors.primaryContainer.copy(alpha = 0.42f)
+        isActive -> colors.surfaceContainerHigh
+        else -> colors.background
+    }
+    val nameColor = when {
+        isFocused -> androidx.compose.ui.graphics.Color.White
+        isActive -> colors.primary
+        else -> colors.onBackground
+    }
+    val numColor = when {
+        isFocused -> androidx.compose.ui.graphics.Color.White
+        isActive -> colors.primary
+        else -> colors.onSurfaceVariant
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .background(rowBg)
+                .onFocusChanged { isFocused = it.isFocused }
+                .clickable(onClick = onClick)
+                .testTag("channel_row_${channel.number}"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Crisp left Televizo-style focus/active bar
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(52.dp)
+                    .background(
+                        when {
+                            isFocused -> colors.primary
+                            isActive -> colors.primary.copy(alpha = 0.72f)
+                            else -> androidx.compose.ui.graphics.Color.Transparent
+                        }
+                    )
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Text(
+                text = channel.number.toString().padStart(2, '0'),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (isActive || isFocused) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = numColor,
+                maxLines = 1,
+                modifier = Modifier.width(34.dp),
+            )
+
+            ChannelLogo(
+                name = channel.name,
+                logoUrl = channel.logoUrl,
+                cornerRadius = 5.dp,
+                padding = 2.dp,
+                modifier = Modifier.size(width = 46.dp, height = 30.dp),
+            )
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = channel.name,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = if (isActive || isFocused) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    color = nameColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${channel.countryFlag} ${channel.category}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isFocused) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (isLocked) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = stringResource(R.string.badge_premium),
+                    tint = colors.secondary,
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .size(15.dp),
+                )
+            } else if (isActive) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .size(8.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(colors.primary),
+                )
+            }
+
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.testTag("fav_row_button_${channel.number}"),
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                    contentDescription = stringResource(
+                        if (isFavorite) R.string.action_favorite_remove else R.string.action_favorite_add
+                    ),
+                    tint = when {
+                        isFavorite -> colors.secondary
+                        isFocused -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f)
+                        else -> colors.onSurfaceVariant.copy(alpha = 0.55f)
+                    },
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(colors.outlineVariant),
+        )
+    }
+}
+

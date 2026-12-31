@@ -81,11 +81,11 @@ class IptvPlayerManager(private val context: Context) {
         OkHttpClient.Builder()
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .connectionPool(
-                if (leanNet) ConnectionPool(6, 45, TimeUnit.SECONDS)
-                else ConnectionPool(8, 45, TimeUnit.SECONDS)
+                if (leanNet) ConnectionPool(6, 60, TimeUnit.SECONDS)
+                else ConnectionPool(8, 60, TimeUnit.SECONDS)
             )
-            .connectTimeout(if (leanNet) 8 else 10, TimeUnit.SECONDS)
-            .readTimeout(if (leanNet) 14 else 18, TimeUnit.SECONDS)
+            .connectTimeout(if (leanNet) 10 else 12, TimeUnit.SECONDS)
+            .readTimeout(if (leanNet) 20 else 24, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
@@ -94,21 +94,51 @@ class IptvPlayerManager(private val context: Context) {
 
     private val baseHlsPlaylistParserFactory = DefaultHlsPlaylistParserFactory()
 
-    // Converts ultra-tight LL-HLS manifests (EXT-X-PART / PRELOAD-HINT) into smooth standard
-    // segment HLS centered inside the live window so streams never freeze on frame 1.
+    private val llHlsPartMarker = "#EXT-X-PART:".toByteArray(Charsets.US_ASCII)
+    private val llHlsHintMarker = "#EXT-X-PRELOAD-HINT:".toByteArray(Charsets.US_ASCII)
+    private val extInfMarker = "#EXTINF:".toByteArray(Charsets.US_ASCII)
+    private val endListMarker = "#EXT-X-ENDLIST".toByteArray(Charsets.US_ASCII)
+    private val extStartMarker = "#EXT-X-START:".toByteArray(Charsets.US_ASCII)
+    private val targetDurationMarker = "#EXT-X-TARGETDURATION:".toByteArray(Charsets.US_ASCII)
+
+    private fun containsAscii(haystack: ByteArray, needle: ByteArray): Boolean {
+        if (needle.isEmpty() || haystack.size < needle.size) return false
+        val limit = haystack.size - needle.size
+        outer@ for (i in 0..limit) {
+            for (j in needle.indices) {
+                if (haystack[i + j] != needle[j]) continue@outer
+            }
+            return true
+        }
+        return false
+    }
+
+    // 1) Converts ultra-tight LL-HLS manifests (EXT-X-PART / PRELOAD-HINT) into smooth standard HLS.
+    // 2) For short-window live HLS playlists (e.g. 4-segment Flussonic/nginx streams like Indiyskoye
+    //    Kino & Kapaz TV), injects a safe #EXT-X-START offset ~2 segments behind the live edge so
+    //    ExoPlayer buffers completed segments immediately instead of stalling with "Yüklənir...".
     private val sanitizingHlsPlaylistParserFactory = object : HlsPlaylistParserFactory {
         private fun makeSanitizingParser(
             delegate: ParsingLoadable.Parser<HlsPlaylist>,
         ): ParsingLoadable.Parser<HlsPlaylist> = ParsingLoadable.Parser { uri, inputStream ->
-            val raw = inputStream.bufferedReader(Charsets.UTF_8).readText()
-            val isLlHls = raw.contains("#EXT-X-PART:") || raw.contains("#EXT-X-PRELOAD-HINT:")
-            if (!isLlHls) {
-                return@Parser delegate.parse(uri, ByteArrayInputStream(raw.toByteArray(Charsets.UTF_8)))
+            val rawBytes = inputStream.readBytes()
+            val isLlHls = containsAscii(rawBytes, llHlsPartMarker) ||
+                containsAscii(rawBytes, llHlsHintMarker)
+            val isShortLiveCandidate = !isLlHls &&
+                containsAscii(rawBytes, extInfMarker) &&
+                containsAscii(rawBytes, targetDurationMarker) &&
+                !containsAscii(rawBytes, endListMarker) &&
+                !containsAscii(rawBytes, extStartMarker)
+
+            if (!isLlHls && !isShortLiveCandidate) {
+                return@Parser delegate.parse(uri, ByteArrayInputStream(rawBytes))
             }
-            val cleaned = run {
+
+            val raw = rawBytes.toString(Charsets.UTF_8)
+            val cleaned = if (isLlHls) {
                 val hasStart = raw.contains("#EXT-X-START:")
                 var injectedStart = hasStart
-                buildString(raw.length) {
+                buildString(raw.length + 32) {
                     raw.lineSequence().forEach { line ->
                         val trimmed = line.trim()
                         val skip = trimmed.startsWith("#EXT-X-PART:") ||
@@ -123,10 +153,46 @@ class IptvPlayerManager(private val context: Context) {
                             } else {
                                 append(line).append('\n')
                                 if (!injectedStart && trimmed.startsWith("#EXT-X-TARGETDURATION:")) {
-                                    append("#EXT-X-START:TIME-OFFSET=-3.5\n")
+                                    append("#EXT-X-START:TIME-OFFSET=-8.0\n")
                                     injectedStart = true
                                 }
                             }
+                        }
+                    }
+                }
+            } else {
+                // Measure segment count & total window to place start safely ~2 segments behind edge
+                var segmentCount = 0
+                var totalDurationSec = 0.0
+                var targetDurationSec = 0.0
+                raw.lineSequence().forEach { line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("#EXTINF:")) {
+                        segmentCount++
+                        val durStr = trimmed.removePrefix("#EXTINF:").substringBefore(',').trim()
+                        totalDurationSec += durStr.toDoubleOrNull() ?: 0.0
+                    } else if (trimmed.startsWith("#EXT-X-TARGETDURATION:")) {
+                        targetDurationSec = trimmed.removePrefix("#EXT-X-TARGETDURATION:").trim().toDoubleOrNull() ?: 0.0
+                    }
+                }
+                if (segmentCount !in 3..8 || targetDurationSec <= 0.0 || totalDurationSec < 15.0) {
+                    return@Parser delegate.parse(uri, ByteArrayInputStream(rawBytes))
+                }
+                val safeMarginFromOldest = maxOf(targetDurationSec * 1.15, 7.0)
+                val maxSafeOffset = totalDurationSec - safeMarginFromOldest
+                val desiredOffset = minOf(targetDurationSec * 2.0, 18.0)
+                val startOffset = minOf(desiredOffset, maxSafeOffset)
+                if (startOffset < 8.0) {
+                    return@Parser delegate.parse(uri, ByteArrayInputStream(rawBytes))
+                }
+                val formattedOffset = String.format(java.util.Locale.US, "-%.1f", startOffset)
+                var injectedStart = false
+                buildString(raw.length + 40) {
+                    raw.lineSequence().forEach { line ->
+                        append(line).append('\n')
+                        if (!injectedStart && line.trimStart().startsWith("#EXT-X-TARGETDURATION:")) {
+                            append("#EXT-X-START:TIME-OFFSET=").append(formattedOffset).append('\n')
+                            injectedStart = true
                         }
                     }
                 }
@@ -174,8 +240,10 @@ class IptvPlayerManager(private val context: Context) {
     private var attemptQueue: List<UserAgentAttempt> = emptyList()
     private var currentAttemptIndex: Int = 0
     private var behindLiveRecoveries: Int = 0
+    private var stallSoftRecoveries: Int = 0
+    private var forceDisableChunklessForChannel: Boolean = false
+    private var didFallbackChunklessForChannel: Boolean = false
     private var lastTracks: Tracks? = null
-    private var lastAutoHdChannelId: String? = null
     private var lastForcedAudioChannelId: String? = null
     private var useSystemAudioFirst: Boolean = false
     private var didFallbackAudioForChannel: Boolean = false
@@ -183,6 +251,52 @@ class IptvPlayerManager(private val context: Context) {
     private var activeAudioFormatLabel: String? = null
     private var pausedByBackground: Boolean = false
     private var softwareVolume: Float = 1f
+
+    // Automatically recover if a live HTTP stream (e.g. regional IPTV server) hangs in BUFFERING
+    private val stallWatchdogRunnable = Runnable {
+        val player = _exoPlayer ?: return@Runnable
+        val active = currentChannel ?: return@Runnable
+        if (_uiState.value.errorMessage != null || !player.playWhenReady) return@Runnable
+        if (player.playbackState == Player.STATE_BUFFERING && player.isCurrentMediaItemLive) {
+            if (stallSoftRecoveries < 2) {
+                stallSoftRecoveries++
+                runCatching {
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                    player.playWhenReady = true
+                }
+                scheduleStallWatchdog()
+            } else {
+                stallSoftRecoveries = 0
+                val attempt = attemptQueue.getOrNull(currentAttemptIndex) ?: return@Runnable
+                startStream(active, attempt)
+            }
+        }
+    }
+
+    private fun scheduleStallWatchdog() {
+        mainHandler.removeCallbacks(stallWatchdogRunnable)
+        // Allow slow 6–8s .ts segments over Wi-Fi enough time before triggering recovery
+        mainHandler.postDelayed(stallWatchdogRunnable, 14_000L)
+    }
+
+    private fun cancelStallWatchdog() {
+        mainHandler.removeCallbacks(stallWatchdogRunnable)
+    }
+
+    private fun shouldUseChunklessForChannel(channel: IptvChannel): Boolean {
+        if (forceDisableChunklessForChannel) return false
+        val nameLower = channel.name.lowercase()
+        val urlLower = channel.streamUrl.lowercase()
+        val isRawIp = Regex("""^https?://\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}""").containsMatchIn(urlLower)
+        val knownUntagged = nameLower.contains("muz") ||
+            nameLower.contains("idman") ||
+            nameLower.contains("i̇dman") ||
+            nameLower.contains("kapaz") ||
+            nameLower.contains("kəpəz") ||
+            nameLower.contains("kepez")
+        return !(isRawIp || knownUntagged)
+    }
 
     private fun refreshAudioInfo() {
         val label = when {
@@ -300,14 +414,19 @@ class IptvPlayerManager(private val context: Context) {
         override fun onPlaybackStateChanged(playbackState: Int) {
             _uiState.update { state ->
                 when (playbackState) {
-                    Player.STATE_BUFFERING -> state.copy(
-                        isBuffering = true,
-                        isEnded = false,
-                        errorMessage = null,
-                        errorDetail = null,
-                    )
+                    Player.STATE_BUFFERING -> {
+                        scheduleStallWatchdog()
+                        state.copy(
+                            isBuffering = true,
+                            isEnded = false,
+                            errorMessage = null,
+                            errorDetail = null,
+                        )
+                    }
                     Player.STATE_READY -> {
+                        cancelStallWatchdog()
                         behindLiveRecoveries = 0
+                        stallSoftRecoveries = 0
                         _exoPlayer?.let { player ->
                             runCatching {
                                 player.volume = if (state.isMuted) 0f else softwareVolume
@@ -322,14 +441,20 @@ class IptvPlayerManager(private val context: Context) {
                             isLive = _exoPlayer?.isCurrentMediaItemLive ?: true,
                         )
                     }
-                    Player.STATE_ENDED -> state.copy(
-                        isBuffering = false,
-                        isEnded = true,
-                        isRetryingFallback = false,
-                    )
-                    Player.STATE_IDLE -> state.copy(
-                        isBuffering = false,
-                    )
+                    Player.STATE_ENDED -> {
+                        cancelStallWatchdog()
+                        state.copy(
+                            isBuffering = false,
+                            isEnded = true,
+                            isRetryingFallback = false,
+                        )
+                    }
+                    Player.STATE_IDLE -> {
+                        cancelStallWatchdog()
+                        state.copy(
+                            isBuffering = false,
+                        )
+                    }
                     else -> state
                 }
             }
@@ -393,49 +518,19 @@ class IptvPlayerManager(private val context: Context) {
                     refreshAudioInfo()
                 }
             } else if (_exoPlayer?.playbackState == Player.STATE_READY) {
-                _uiState.update { it.copy(audioTrackInfo = "Səs: yayım daxilində səs izi tapılmadı") }
-            }
-
-            // Keep ABR fluid on high-bitrate 50fps streams (e.g. TRT 1's 8.1 Mbps 1080p50 / 11.5 Mbps 1440p50).
-            // Only auto-pick a smooth <= 5.5 Mbps 720p/1080p ceiling without locking out ABR downgrade.
-            val chId = currentChannel?.id
-            val maxAutoBitrate = when {
-                perf.isTvMode && (perf.isUltraLowRam || isLowPowerMode) -> 2_800_000
-                perf.isTvMode -> 5_500_000
-                perf.isUltraLowRam || isLowPowerMode -> 2_500_000
-                else -> 5_800_000
-            }
-            val wantAutoUpgrade = !perf.isUltraLowRam &&
-                !isLowPowerMode &&
-                (currentPreset == QualityPreset.AUTO || currentPreset == QualityPreset.HD_1080)
-            if (chId != null &&
-                lastAutoHdChannelId != chId &&
-                _uiState.value.selectedTrackQualityId == null &&
-                wantAutoUpgrade
-            ) {
-                val smoothCandidates = extracted.filter {
-                    it.height in 720..1080 && (it.bitrateBps <= 0 || it.bitrateBps <= maxAutoBitrate)
-                }
-                if (smoothCandidates.isNotEmpty()) {
-                    val selectedHeight = tracks.groups
-                        .asSequence()
-                        .filter { it.type == C.TRACK_TYPE_VIDEO }
-                        .flatMap { group ->
-                            (0 until group.length)
-                                .asSequence()
-                                .filter { group.isTrackSelected(it) }
-                                .map { group.getTrackFormat(it).height }
-                        }
-                        .firstOrNull { it > 0 } ?: 0
-
-                    val bestTarget = smoothCandidates.maxByOrNull { it.height }
-                    if (bestTarget != null && selectedHeight in 1 until bestTarget.height) {
-                        lastAutoHdChannelId = chId
-                        applyPresetToPlayer(
-                            _exoPlayer ?: return,
-                            if (bestTarget.height >= 1080) QualityPreset.HD_1080 else QualityPreset.HD_720,
-                        )
-                    }
+                val active = currentChannel
+                val attempt = attemptQueue.getOrNull(currentAttemptIndex)
+                if (active != null &&
+                    attempt != null &&
+                    !didFallbackChunklessForChannel &&
+                    !forceDisableChunklessForChannel
+                ) {
+                    // Chunkless prep missed untagged audio PID; retry once with full PMT inspection.
+                    didFallbackChunklessForChannel = true
+                    forceDisableChunklessForChannel = true
+                    startStream(active, attempt)
+                } else {
+                    _uiState.update { it.copy(audioTrackInfo = "Səs: yayım daxilində səs izi tapılmadı") }
                 }
             }
         }
@@ -538,50 +633,50 @@ class IptvPlayerManager(private val context: Context) {
             perf.isTvMode && (perf.isUltraLowRam || isLowPowerMode) -> DefaultLoadControl.Builder()
                 .setAllocator(allocator)
                 .setBufferDurationsMs(
-                    /* minBufferMs = */ 4_000,
-                    /* maxBufferMs = */ 14_000,
-                    /* bufferForPlaybackMs = */ 400,
-                    /* bufferForPlaybackAfterRebufferMs = */ 1_500,
+                    /* minBufferMs = */ 10_000,
+                    /* maxBufferMs = */ 26_000,
+                    /* bufferForPlaybackMs = */ 600,
+                    /* bufferForPlaybackAfterRebufferMs = */ 3_500,
                 )
                 .setBackBuffer(0, false)
-                .setTargetBufferBytes(10 * 1024 * 1024)
-                .setPrioritizeTimeOverSizeThresholds(false)
+                .setTargetBufferBytes(16 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
             perf.isUltraLowRam || isLowPowerMode -> DefaultLoadControl.Builder()
                 .setAllocator(allocator)
                 .setBufferDurationsMs(
-                    /* minBufferMs = */ 4_000,
-                    /* maxBufferMs = */ 14_000,
-                    /* bufferForPlaybackMs = */ 500,
-                    /* bufferForPlaybackAfterRebufferMs = */ 1_800,
+                    /* minBufferMs = */ 10_000,
+                    /* maxBufferMs = */ 26_000,
+                    /* bufferForPlaybackMs = */ 650,
+                    /* bufferForPlaybackAfterRebufferMs = */ 3_500,
                 )
                 .setBackBuffer(0, false)
-                .setTargetBufferBytes(8 * 1024 * 1024)
-                .setPrioritizeTimeOverSizeThresholds(false)
+                .setTargetBufferBytes(16 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
             isTvDevice -> DefaultLoadControl.Builder()
                 .setAllocator(allocator)
                 .setBufferDurationsMs(
-                    /* minBufferMs = */ 6_000,
-                    /* maxBufferMs = */ 26_000,
-                    /* bufferForPlaybackMs = */ 500,
-                    /* bufferForPlaybackAfterRebufferMs = */ 1_800,
+                    /* minBufferMs = */ 14_000,
+                    /* maxBufferMs = */ 40_000,
+                    /* bufferForPlaybackMs = */ 650,
+                    /* bufferForPlaybackAfterRebufferMs = */ 4_000,
                 )
                 .setBackBuffer(0, false)
-                .setTargetBufferBytes(20 * 1024 * 1024)
-                .setPrioritizeTimeOverSizeThresholds(false)
+                .setTargetBufferBytes(30 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
             else -> DefaultLoadControl.Builder()
                 .setAllocator(allocator)
                 .setBufferDurationsMs(
-                    /* minBufferMs = */ 6_000,
-                    /* maxBufferMs = */ 28_000,
-                    /* bufferForPlaybackMs = */ 600,
-                    /* bufferForPlaybackAfterRebufferMs = */ 2_000,
+                    /* minBufferMs = */ 16_000,
+                    /* maxBufferMs = */ 48_000,
+                    /* bufferForPlaybackMs = */ 750,
+                    /* bufferForPlaybackAfterRebufferMs = */ 4_000,
                 )
                 .setBackBuffer(0, false)
-                .setTargetBufferBytes(28 * 1024 * 1024)
-                .setPrioritizeTimeOverSizeThresholds(false)
+                .setTargetBufferBytes(36 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
         }
 
@@ -647,7 +742,6 @@ class IptvPlayerManager(private val context: Context) {
 
     fun applyQualityPreset(preset: QualityPreset) {
         currentPreset = preset
-        lastAutoHdChannelId = null
         _uiState.update { it.copy(selectedTrackQualityId = null) }
         runOnMain {
             _exoPlayer?.let { runCatching { applyPresetToPlayer(it, preset) } }
@@ -771,15 +865,18 @@ class IptvPlayerManager(private val context: Context) {
         currentChannel = channel
         currentMode = userAgentMode
         behindLiveRecoveries = 0
+        stallSoftRecoveries = 0
+        forceDisableChunklessForChannel = false
+        didFallbackChunklessForChannel = false
         attemptQueue = buildAttemptQueue(channel, userAgentMode)
         currentAttemptIndex = 0
         lastTracks = null
-        lastAutoHdChannelId = null
         lastForcedAudioChannelId = null
         didFallbackAudioForChannel = false
         useSystemAudioFirst = false
         activeAudioDecoderName = null
         activeAudioFormatLabel = null
+        cancelStallWatchdog()
 
         val firstAttempt = attemptQueue.first()
         _uiState.update {
@@ -824,22 +921,26 @@ class IptvPlayerManager(private val context: Context) {
                 val isHls = url.contains(".m3u8", ignoreCase = true) ||
                     url.contains("m3u8", ignoreCase = true)
 
+                val isRawIpStream = Regex("""^https?://\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}""")
+                    .containsMatchIn(url)
                 val mediaItemBuilder = MediaItem.Builder()
                     .setUri(Uri.parse(url))
-                // Skip live playback speed warping on low-RAM/TV boxes to avoid audio resampling CPU spikes
-                if (!perf.isUltraLowRam && !perf.isTvMode && !isLowPowerMode) {
-                    mediaItemBuilder.setLiveConfiguration(
+                    // Keep steady 1.0x speed so live streams never drain their buffer toward the edge
+                    // and start safely behind live edge on jittery regional/Flussonic servers (Kepez TV, Indiyskoye Kino).
+                    .setLiveConfiguration(
                         MediaItem.LiveConfiguration.Builder()
-                            .setMaxPlaybackSpeed(1.02f)
-                            .setMinPlaybackSpeed(0.98f)
+                            .setTargetOffsetMs(if (isRawIpStream) 14_000L else 8_000L)
+                            .setMinPlaybackSpeed(1.0f)
+                            .setMaxPlaybackSpeed(1.0f)
                             .build()
                     )
-                }
                 if (isHls) {
                     mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
                 }
                 val mediaItem = mediaItemBuilder.build()
-                val errorPolicy = object : DefaultLoadErrorHandlingPolicy(3) {
+                val errorPolicy = object : DefaultLoadErrorHandlingPolicy(6) {
+                    override fun getMinimumLoadableRetryCount(dataType: Int): Int = 6
+
                     override fun getRetryDelayMsFor(
                         loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo,
                     ): Long {
@@ -847,18 +948,19 @@ class IptvPlayerManager(private val context: Context) {
                         if (http != null && http.responseCode in setOf(401, 403, 404, 410)) {
                             return C.TIME_UNSET
                         }
-                        return super.getRetryDelayMsFor(loadErrorInfo)
+                        return super.getRetryDelayMsFor(loadErrorInfo).coerceAtMost(4_000L)
                     }
                 }
 
+                val useChunkless = shouldUseChunklessForChannel(channel)
                 val mediaSource = if (isHls) {
-                    // Disable chunkless preparation so Flussonic MPEG-TS HLS manifests that omit or
-                    // mislabel CODECS (e.g. Muz TV, İdman TV) always inspect the first .ts PMT and
-                    // discover the real audio track instead of playing silent video.
+                    // Use fast chunkless prep for standard CDN HLS so zapping feels instant;
+                    // automatically inspect first .ts PMT for raw-IP / untagged streams (Muz, Idman, Kapaz)
+                    // and auto-fallback once if a stream ever reports zero audio tracks.
                     HlsMediaSource.Factory(dataSourceFactory)
                         .setExtractorFactory(sharedHlsExtractorFactory)
                         .setPlaylistParserFactory(sanitizingHlsPlaylistParserFactory)
-                        .setAllowChunklessPreparation(false)
+                        .setAllowChunklessPreparation(useChunkless)
                         .setLoadErrorHandlingPolicy(errorPolicy)
                         .createMediaSource(mediaItem)
                 } else {
@@ -1044,6 +1146,7 @@ class IptvPlayerManager(private val context: Context) {
     }
 
     fun stopAndClear() {
+        cancelStallWatchdog()
         currentChannel = null
         attemptQueue = emptyList()
         currentAttemptIndex = 0
@@ -1102,6 +1205,7 @@ class IptvPlayerManager(private val context: Context) {
     }
 
     fun release() {
+        cancelStallWatchdog()
         val oldPlayer = _exoPlayer
         _playerFlow.value = null
         _exoPlayer = null
