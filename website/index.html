@@ -4,17 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>NRG IPTV v2.1 — Canlı TV (Mobil və Android TV Box APK Yüklə)</title>
-  <meta name="description" content="NRG IPTV və NRG TV v2.1 APK yükləyin — Televizo üslubunda qara-bənövşəyi sürətli interfeys, bütün kanallar pulsuz, donmasız yayım və daxili avto-yeniləmə." />
+  <meta name="description" content="NRG IPTV və NRG TV v2.1 APK yükləyin — bənövşəyi Televizo üslubunda qara-bənövşəyi sürətli interfeys, bütün kanallar pulsuz, donmasız yayım və daxili avto-yeniləmə." />
   <meta name="keywords" content="NRG IPTV, nrg iptv apk, NRG TV, canlı tv apk, azerbaycan tv, turkiye tv, android tv box iptv, iptv azerbaycan" />
   <meta name="robots" content="index, follow" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="NRG IPTV v2.1 — Mobil və Android TV" />
   <meta property="og:description" content="Qara-bənövşəyi Televizo üslubunda sürətli və pulsuz canlı TV tətbiqi. v2.1 APK yükləyin." />
+  <meta property="og:image" content="assets/nrg-logo.png" />
   <meta property="og:locale" content="az_AZ" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="NRG IPTV v2.1 — Canlı TV APK" />
   <meta name="twitter:description" content="Telefon və Android TV Box üçün NRG IPTV v2.1 rəsmi yükləmə səhifəsi." />
-  <meta name="theme-color" content="#0a0810" />
+  <meta name="theme-color" content="#08090e" />
+  <link rel="icon" type="image/png" href="assets/nrg-logo.png" />
+  <link rel="apple-touch-icon" href="assets/nrg-logo.png" />
   <link rel="stylesheet" href="styles.css" />
   <script type="application/ld+json">
   {
@@ -37,54 +40,92 @@
 <body>
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="#top">
-        <span class="brand-mark">NRG</span>
-        <span class="brand-text">
-          <strong>NRG IPTV</strong>
-          <small>Versiya 2.1</small>
+      <a class="brand" href="#top" aria-label="NRG IPTV">
+        <img class="brand-logo" src="assets/nrg-logo.png" alt="NRG loqosu" width="40" height="40" />
+        <span>
+          <span class="wordmark">NRG<span class="wordmark-play" aria-hidden="true"></span></span>
+          <span class="brand-sub">v2.1 • IPTV</span>
         </span>
       </a>
-      <nav class="nav">
-        <a href="#yukle">Yüklə</a>
-        <a href="#xususiyyetler">Xüsusiyyətlər</a>
-        <a href="#qurasdirma">Quraşdırma</a>
-      </nav>
+
+      <div class="header-right">
+        <nav class="nav" aria-label="Əsas naviqasiya">
+          <a href="#yukle" data-i18n="navDownload">Yüklə</a>
+          <a href="#xususiyyetler" data-i18n="navFeatures">Yeniliklər</a>
+          <a href="#qurasdirma" data-i18n="navInstall">Quraşdırma</a>
+          <a href="#suallar" data-i18n="navFaq">Sual-cavab</a>
+        </nav>
+
+        <div class="lang-switch" role="group" aria-label="Dil seçimi">
+          <button class="lang-btn active" type="button" data-lang="az" aria-pressed="true">AZ</button>
+          <button class="lang-btn" type="button" data-lang="tr" aria-pressed="false">TR</button>
+        </div>
+      </div>
     </div>
   </header>
 
   <main id="top">
     <section class="hero">
       <div class="container hero-grid">
-        <div class="hero-copy">
-          <span class="pill"><span class="dot"></span> YENİ BURAXILIŞ • v2.1</span>
-          <h1>NRG IPTV — Azərbaycan və Türkiyə canlı TV kanalları hər yerdə.</h1>
-          <p class="lead">
-            Televizo üslubunda yeni qara-bənövşəyi interfeys, daha sürətli kanal keçidi və tamamilə pulsuz açıq kanallar. Telefon, planşet və Android TV Box üçün.
+        <div>
+          <span class="pill"><span class="dot" aria-hidden="true"></span> <span data-i18n="pill">RƏSMİ BURAXILIŞ • v2.1</span></span>
+          <h1 data-i18n="heroTitle">NRG IPTV — Canlı TV kanalları telefon və TV Box üçün.</h1>
+          <p class="lead" data-i18n="heroLead">
+            Televizo üslubunda yeni qara-bənövşəyi interfeys, donmasız axıcı keçid və tamamilə pulsuz açıq kanallar. Abunəlik yoxdur — yükləyin və dərhal izləyin.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#yukle">APK Yüklə (v2.1)</a>
-            <button class="btn btn-ghost" type="button" id="shareBtn">Linki paylaş</button>
+            <a class="btn btn-primary" href="#yukle">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span data-i18n="heroDownload">APK Yüklə (v2.1)</span>
+            </a>
+            <button class="btn btn-ghost" type="button" id="shareBtn">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              <span data-i18n="heroShare">Sayt linkini paylaş</span>
+            </button>
           </div>
-          <p class="share-status" id="shareStatus" aria-live="polite"></p>
+          <div class="hero-meta">
+            <span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              <span data-i18n="metaFree">Abunəlik yoxdur</span>
+            </span>
+            <span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+              <span data-i18n="metaDevices">Android 7.0+ və TV Box</span>
+            </span>
+            <span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              <span data-i18n="metaUpdate">Daxili avto-yeniləmə</span>
+            </span>
+          </div>
+          <p class="status-line" id="shareStatus" aria-live="polite"></p>
         </div>
 
-        <div class="hero-card">
-          <div class="tv-mock">
-            <div class="tv-top">
-              <span class="live-chip">CANLI</span>
-              <span class="ver-chip">v2.1 • HD</span>
+        <div class="preview-shell" aria-label="NRG tətbiq önizləməsi">
+          <div class="app-mock">
+            <div class="app-topbar">
+              <span class="wordmark">NRG<span class="wordmark-play" aria-hidden="true"></span></span>
+              <span class="app-icons" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+              </span>
             </div>
-            <div class="tv-screen">
-              <div class="signal-ring"></div>
-              <div class="tv-title">NRG TV</div>
-              <div class="tv-sub">Qara-bənövşəyi • Sürətli &amp; Pulsuz</div>
+            <div class="app-rows">
+              <div class="app-row"><span data-i18n="rowAll">Bütün kanallar</span><span class="chev" aria-hidden="true">›</span></div>
+              <div class="app-row"><span data-i18n="rowRecent">Son izlənilən</span><span class="chev" aria-hidden="true">›</span></div>
+              <div class="app-row active"><span data-i18n="rowFav">Seçilmişlər</span><span class="chev" aria-hidden="true">›</span></div>
+              <div class="app-row"><span data-i18n="rowAz">Azərbaycan Kanalları</span><span class="chev" aria-hidden="true">›</span></div>
+              <div class="app-row"><span data-i18n="rowTr">Türkiyə Kanalları</span><span class="chev" aria-hidden="true">›</span></div>
             </div>
-            <div class="tv-meta">
-              <span>Mobil</span>
-              <span>•</span>
-              <span>Android TV</span>
-              <span>•</span>
-              <span>TV Box</span>
+            <div class="app-footer">
+              <div class="app-badge">
+                <img src="assets/nrg-logo.png" alt="" width="28" height="28" />
+                <div>
+                  <strong>NRG • NRG TV</strong>
+                  <small data-i18n="mockSub">versiya 2.1</small>
+                </div>
+              </div>
+              <span class="app-free" data-i18n="mockFree">PULSUZ</span>
             </div>
           </div>
         </div>
@@ -94,40 +135,97 @@
     <section class="section" id="yukle">
       <div class="container">
         <div class="section-head">
-          <h2>Cihazınıza uyğun versiyanı yükləyin</h2>
-          <p>Hər iki tətbiq rəsmi v2.1 yeniləməsini, Televizo üslubunda sürətli interfeysi və tam pulsuz kanalları dəstəkləyir.</p>
+          <h2 data-i18n="dlTitle">Cihazınıza uyğun versiyanı yükləyin</h2>
+          <p data-i18n="dlLead">Hər iki tətbiq rəsmi v2.1 buraxılışıdır, yeni bənövşəyi NRG loqosu və sürətli qara-bənövşəyi interfeys ilə gəlir.</p>
         </div>
 
         <div class="download-grid">
           <article class="dl-card featured">
-            <div class="dl-badge">TELEFON &amp; PLANŞET</div>
+            <div class="dl-head">
+              <span class="dl-badge" data-i18n="mobileBadge">TELEFON &amp; PLANŞET</span>
+              <span class="dl-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              </span>
+            </div>
             <h3>NRG Mobil</h3>
-            <p class="dl-ver">Versiya 2.1 • Android 7.0+ • ~32 MB</p>
+            <p class="dl-ver" data-i18n="mobileMeta">Versiya 2.1 • Android 7.0+ • ~32 MB</p>
             <ul class="dl-list">
-              <li>Televizo üslubunda qara-bənövşəyi düz və sürətli interfeys</li>
-              <li>Abunəlik sistemi silindi — bütün kanallar açıqdır</li>
-              <li>Google hesabı ilə giriş və daxili avto-yeniləmə</li>
-              <li>Mini ekran (PiP) və keyfiyyət seçimi</li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="mobileL1">Televizo üslubunda düz və sürətli qara-bənövşəyi interfeys</span>
+              </li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="mobileL2">Abunəlik sistemi silindi — bütün kanallar açıqdır</span>
+              </li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="mobileL3">Google hesabı ilə giriş və daxili avto-yeniləmə</span>
+              </li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="mobileL4">Mini ekran (PiP), keyfiyyət seçimi və sürətli axtarış</span>
+              </li>
             </ul>
-            <a class="btn btn-primary btn-block" href="downloads/NRG-Mobile-v2.1.apk" download="NRG-Mobile-v2.1.apk">
-              NRG Mobil APK Yüklə
-            </a>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-block" href="downloads/NRG-Mobile-v2.1.apk" download="NRG-Mobile-v2.1.apk">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span data-i18n="mobileBtn">NRG Mobil APK Yüklə</span>
+              </a>
+              <div class="dl-sub-actions">
+                <a class="btn btn-ghost btn-sm" href="https://raw.githubusercontent.com/FLOwnn1/NRG/main/website/downloads/NRG-Mobile-v2.1.apk" data-i18n="mirrorBtn">GitHub birbaşa link</a>
+                <button class="btn btn-ghost btn-sm" type="button" data-copy-apk="NRG-Mobile-v2.1.apk" data-i18n="copyBtn">Linki kopyala</button>
+              </div>
+            </div>
           </article>
 
           <article class="dl-card">
-            <div class="dl-badge tv">ANDROID TV &amp; TV BOX</div>
+            <div class="dl-head">
+              <span class="dl-badge" data-i18n="tvBadge">ANDROID TV &amp; TV BOX</span>
+              <span class="dl-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+              </span>
+            </div>
             <h3>NRG TV</h3>
-            <p class="dl-ver">Versiya 2.1 • Android TV 7.0+ • ~32 MB</p>
+            <p class="dl-ver" data-i18n="tvMeta">Versiya 2.1 • Android TV 7.0+ • ~32 MB</p>
             <ul class="dl-list">
-              <li>Qara-bənövşəyi Televizo üslubunda çökməyən sürətli TV UI</li>
-              <li>Abunəlik sistemi silindi — bütün kanallar açıqdır</li>
-              <li>Pultla tam idarə (↑↓ kanal, ←→ səs, 0–9 nömrə)</li>
-              <li>Kəpəz TV və Indiyskoye Kino donma/yüklənir düzəlişi</li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="tvL1">NRG Mobil ilə eyni qara-bənövşəyi Televizo TV interfeysi</span>
+              </li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="tvL2">Pultla tam idarə (↑↓ kanal, ←→ səs, 0–9 nömrə, OK)</span>
+              </li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="tvL3">Zəif TV Box-larda donma və çökməyə qarşı optimallaşdırma</span>
+              </li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="tvL4">Kəpəz TV və Indiyskoye Kino stabil yayım düzəlişi</span>
+              </li>
             </ul>
-            <a class="btn btn-tv btn-block" href="downloads/NRG-TV-v2.1.apk" download="NRG-TV-v2.1.apk">
-              NRG TV APK Yüklə
-            </a>
+            <div class="dl-actions">
+              <a class="btn btn-secondary btn-block" href="downloads/NRG-TV-v2.1.apk" download="NRG-TV-v2.1.apk">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span data-i18n="tvBtn">NRG TV APK Yüklə</span>
+              </a>
+              <div class="dl-sub-actions">
+                <a class="btn btn-ghost btn-sm" href="https://raw.githubusercontent.com/FLOwnn1/NRG/main/website/downloads/NRG-TV-v2.1.apk" data-i18n="mirrorBtn">GitHub birbaşa link</a>
+                <button class="btn btn-ghost btn-sm" type="button" data-copy-apk="NRG-TV-v2.1.apk" data-i18n="copyBtn">Linki kopyala</button>
+              </div>
+            </div>
           </article>
+        </div>
+
+        <div class="tv-tip">
+          <div class="tv-tip-text">
+            <strong data-i18n="tipTitle">Android TV Box-da "Downloader" tətbiqi ilə quraşdırma</strong>
+            <span data-i18n="tipDesc">Aşağıdakı birbaşa TV APK linkini kopyalayıb TV Box brauzerinə və ya Downloader proqramına yapışdırın:</span>
+            <code>https://raw.githubusercontent.com/FLOwnn1/NRG/main/website/downloads/NRG-TV-v2.1.apk</code>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy-apk="NRG-TV-v2.1.apk" data-i18n="copyTvUrl">TV linkini kopyala</button>
         </div>
       </div>
     </section>
@@ -135,24 +233,37 @@
     <section class="section alt" id="xususiyyetler">
       <div class="container">
         <div class="section-head">
-          <h2>v2.1 versiyasında nələr yenidir?</h2>
+          <h2 data-i18n="featTitle">v2.1 versiyasında nələr yenidir?</h2>
+          <p data-i18n="featLead">Həm telefonda, həm də Android TV Box-da maksimum sürət və rahatlıq üçün yeniləndi.</p>
         </div>
         <div class="feature-grid">
           <div class="feature-card">
-            <h4>Televizo üslubunda qara-bənövşəyi UI</h4>
-            <p>Düz və sürətli siyahı dizaynı, üst axtarış, sıralama və ayarlar menyusu ilə həm telefonda, həm də TV Box-da axıcı işləyir.</p>
+            <span class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            </span>
+            <h4 data-i18n="f1Title">Tam Televizo üslubu</h4>
+            <p data-i18n="f1Desc">Bənövşəyi NRG loqosu, qara-bənövşəyi düz siyahılar, üst axtarış, sıralama və ayarlar menyusu həm Mobil, həm TV versiyada eynidir.</p>
           </div>
           <div class="feature-card">
-            <h4>Abunəlik sistemi ləğv edildi</h4>
-            <p>Bütün kanallar kilidsiz və pulsuzdur. Google hesabı ilə giriş və daxili avto-yeniləmə saxlanılıb.</p>
+            <span class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </span>
+            <h4 data-i18n="f2Title">Donmaya qarşı sürətləndirmə</h4>
+            <p data-i18n="f2Desc">Lazımsız ekran yenilənmələri, ağır effektlər və böyük logo yükləmələri ləğv edildi — tətbiq daha yüngül və axıcı açılır.</p>
           </div>
           <div class="feature-card">
-            <h4>Minimum donma və sürətli keçid</h4>
-            <p>Ağır effektlər və kölgələr ləğv edildi, kanal keçidində köhnə görüntünün donub qalması aradan qaldırıldı.</p>
+            <span class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+            </span>
+            <h4 data-i18n="f3Title">Tam pulsuz — abunəliksiz</h4>
+            <p data-i18n="f3Desc">Bütün ödəniş və abunəlik kilidləri silinib. Google hesabı ilə giriş və seçilmiş kanallar yerində saxlanılıb.</p>
           </div>
           <div class="feature-card">
-            <h4>Avto-Yeniləmə Sistemi</h4>
-            <p>Yeni versiya çıxanda proqramda dərhal "Yeni versiya mövcuddur" pəncərəsi açılır və bir düymə ilə quraşdırılır.</p>
+            <span class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            </span>
+            <h4 data-i18n="f4Title">Daxili avto-yeniləmə</h4>
+            <p data-i18n="f4Desc">Yeni versiya yayımlananda tətbiq özü bildiriş göstərir və bir kliklə yenilənir.</p>
           </div>
         </div>
       </div>
@@ -161,24 +272,46 @@
     <section class="section" id="qurasdirma">
       <div class="container">
         <div class="section-head">
-          <h2>Necə quraşdırılır?</h2>
+          <h2 data-i18n="instTitle">Necə quraşdırılır?</h2>
         </div>
         <div class="steps-grid">
           <div class="step-card">
             <span class="step-num">1</span>
-            <h4>APK faylını endirin</h4>
-            <p>Telefon üçün <strong>NRG Mobil</strong>, televizor və TV Box üçün <strong>NRG TV</strong> düyməsinə basın.</p>
+            <h4 data-i18n="s1Title">APK faylını endirin</h4>
+            <p data-i18n="s1Desc">Telefon üçün NRG Mobil, televizor və TV Box üçün NRG TV düyməsini sıxın.</p>
           </div>
           <div class="step-card">
             <span class="step-num">2</span>
-            <h4>İcazə verin</h4>
-            <p>Android xəbərdarlıq göstərərsə, Ayarlar bölməsindən bu mənbəyə quraşdırma icazəsi verin.</p>
+            <h4 data-i18n="s2Title">Quraşdırma icazəsi verin</h4>
+            <p data-i18n="s2Desc">Android xəbərdarlıq göstərərsə, Ayarlar bölməsindən bu mənbəyə icazə verin.</p>
           </div>
           <div class="step-card">
             <span class="step-num">3</span>
-            <h4>Quraşdırın və izləyin</h4>
-            <p>Quraşdırma bitdikdə proqramı açın. Köhnə versiya varsa üzərinə birbaşa yenilənir.</p>
+            <h4 data-i18n="s3Title">Quraşdırın və izləyin</h4>
+            <p data-i18n="s3Desc">Köhnə versiya varsa üzərinə birbaşa yenilənir — yenidən silməyə ehtiyac yoxdur.</p>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section alt" id="suallar">
+      <div class="container">
+        <div class="section-head">
+          <h2 data-i18n="faqTitle">Tez-tez verilən suallar</h2>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary data-i18n="q1">GitHub-da fayla basanda "we can't show files that are this big" yazır, nə edim?</summary>
+            <p data-i18n="a1">Bu normaldır, çünki APK faylı ~32 MB-dır və GitHub onu brauzerdə önizləyə bilmir. Bu saytdakı "APK Yüklə" və ya "GitHub birbaşa link" düymələrindən birbaşa endirin.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="q2">NRG Mobil və NRG TV arasındakı fərq nədir?</summary>
+            <p data-i18n="a2">NRG Mobil telefon və planşetlər üçün toxunuşlu və mini ekranlı (PiP) versiyadır. NRG TV isə Android TV və TV Box cihazlarında pultla rahat idarə üçün hazırlanıb.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="q3">Ödəniş və ya abunəlik tələb olunur?</summary>
+            <p data-i18n="a3">Xeyr. v2.1 versiyasında abunəlik sistemi tamamilə silinib, bütün kanallar açıqdır.</p>
+          </details>
         </div>
       </div>
     </section>
@@ -186,32 +319,20 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>© 2026 NRG IPTV — Versiya 2.1</span>
-      <span>Telefon və Android TV Box üçün</span>
+      <span class="footer-brand">
+        <img src="assets/nrg-logo.png" alt="NRG" width="24" height="24" />
+        <span>© 2026 NRG IPTV — v2.1</span>
+      </span>
+      <span data-i18n="footerNote">Telefon, Planşet və Android TV Box üçün</span>
+      <span class="footer-links">
+        <a href="downloads/NRG-Mobile-v2.1.apk" download="NRG-Mobile-v2.1.apk">NRG Mobil APK</a>
+        <a href="downloads/NRG-TV-v2.1.apk" download="NRG-TV-v2.1.apk">NRG TV APK</a>
+        <a href="https://github.com/FLOwnn1/NRG" target="_blank" rel="noopener">GitHub</a>
+      </span>
     </div>
   </footer>
 
-  <script>
-    const shareBtn = document.getElementById("shareBtn");
-    const shareStatus = document.getElementById("shareStatus");
-    if (shareBtn) {
-      shareBtn.addEventListener("click", async () => {
-        const url = window.location.href;
-        try {
-          if (navigator.share) {
-            await navigator.share({ title: "NRG IPTV v2.1", text: "NRG IPTV və NRG TV v2.1 yüklə:", url });
-            shareStatus.textContent = "Paylaşım menyusu açıldı.";
-          } else if (navigator.clipboard) {
-            await navigator.clipboard.writeText(url);
-            shareStatus.textContent = "Sayt linki kopyalandı!";
-          } else {
-            shareStatus.textContent = url;
-          }
-        } catch {
-          shareStatus.textContent = "";
-        }
-      });
-    }
-  </script>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js" defer></script>
 </body>
 </html>
